@@ -35,7 +35,7 @@ const icons = () =>
 icons();
 const $ = (s) => document.querySelector(s),
   map = $("#map");
-const data = await fetch("/mta.json").then((r) => r.json());
+const data = await fetch("./mta.json").then((r) => r.json());
 const { stations, patterns, runs } = data,
   { locate, schedules } = engine(data);
 const palette = {
