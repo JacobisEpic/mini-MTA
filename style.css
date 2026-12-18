@@ -240,14 +240,50 @@ article button.row {
 }
 .marker {
   position: absolute;
-  transform: translate(-50%, -50%);
+  top: -11px;
+  left: -11px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font:
+    bold 13px Arial,
+    sans-serif;
+  padding: 0;
+  box-shadow: 0 1px 4px #14294566;
   border: 2px solid white;
-  box-shadow: 0 2px 5px #15274c55;
-  cursor: pointer;
-  min-width: 31px;
-  height: 31px;
-  font-size: 16px;
-  margin: 0;
+}
+.marker span {
+  background: inherit;
+  border-radius: 50%;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: inherit;
+}
+.marker span:not(:empty) {
+  letter-spacing: -0.4px;
+}
+.marker:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 1px);
+  width: 22px;
+  height: 2px;
+  background: white;
+  box-shadow: 0 0 2px #142945bb;
+  transform-origin: left center;
+  transform: rotate(var(--angle));
+}
+.marker:hover,
+.marker.picked {
+  outline: 3px solid #173354;
+  z-index: 1;
+}
+#routes[aria-pressed="true"] {
+  color: #1769ed;
 }
 [hidden] {
   display: none !important;

@@ -15,7 +15,7 @@ Open the local URL printed by Vite. Use npm test for data and interpolation chec
 
 ## Explore
 
-Drag to pan. Pinch, scroll or use + and − to zoom. Right-drag or use the curved arrows to rotate. The four corners reset the camera and clear the line filter. Tap a train for its destination and estimated next stop, a station dot for scheduled departures or a colored letter or number to isolate a service. Search with / and close with Escape. Switch to Underground to remove buildings. Pause or cycle through 1×, 5×, 15× and 60× playback.
+Drag to pan. Pinch, scroll or use + and − to zoom. Right-drag or use the curved arrows to rotate. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for scheduled departures or a line in search to isolate a service. Zoom in to reveal overlapping badges. The tags button toggles train labels. Search with / and close with Escape. Switch to Underground to remove buildings. Pause or cycle through 1×, 5×, 15× and 60× playback.
 
 ## Sources and update procedure
 

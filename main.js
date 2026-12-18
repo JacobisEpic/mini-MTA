@@ -11,6 +11,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Tags,
   Scan,
 } from "lucide";
 import "@fontsource-variable/manrope";
@@ -29,6 +30,7 @@ const icons = () =>
       Play,
       RotateCcw,
       RotateCw,
+      Tags,
       Scan,
     },
   });
@@ -208,62 +210,106 @@ function train() {
     group.add(m);
   }
   tracks.add(group);
+  const tag = document.createElement("button");
+  tag.className = "marker";
+  tag.append(document.createElement("span"));
+  group.userData.tag = tag;
+  tag.onclick = (e) => {
+    if (e.detail && drag > 5) return;
+    selected = group.userData.run;
+    dirty = true;
+    update();
+  };
+  map.append(tag);
   cars.push(group);
   return group;
 }
 const labels = [];
-function label(title, a, y, b, r) {
-  let el = document.createElement(r ? "button" : "div");
-  el.className = r ? "badge marker" : "tag";
+function label(title, a, y, b) {
+  const el = document.createElement("div");
+  el.className = "tag";
   el.textContent = title;
-  if (r) {
-    el.style.background = color(r);
-    el.onclick = () => line(r);
-  }
   map.append(el);
-  labels.push({ el, a, y, b, r });
+  labels.push({ el, point: new T.Vector3(a, y, b) });
 }
 label("Empire State Building", 0, 13.5, 0);
 label("Central Park", -4, 0.8, -35);
 label("One World Trade Center", 1, 13, 46);
 label("Chrysler Building", 5, 7.7, -6);
-for (let [id, r] of Object.entries({
-  125: "1",
-  137: "1",
-  A31: "A",
-  R22: "N",
-  635: "6",
-  628: "4",
-  L06: "L",
-  D21: "F",
-  726: "7",
-  A18: "C",
-  232: "3",
-  M20: "J",
-  R16: "Q",
-  A38: "E",
-})) {
-  if (stations[id]?.[3].includes(r))
-    label(r, ...[stations[id][1], 1, stations[id][2]], r);
-}
 const project = (p) => {
   let v = p.clone().project(cam);
   return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
 };
+let showRoutes = true;
+$("#routes").onclick = () => {
+  showRoutes = !showRoutes;
+  $("#routes").setAttribute("aria-pressed", String(showRoutes));
+  dirty = true;
+};
+const offsets = [
+  [0, -24],
+  [0, 24],
+  [-22, -14],
+  [22, -14],
+  [-22, 14],
+  [22, 14],
+];
+const preferred = new WeakMap();
 function layout() {
-  let used = [];
-  for (let { el, a, y, b, r } of labels) {
-    let [u, v] = project(new T.Vector3(a, r ? 1 : y, b)),
-      w = r ? 18 : 80;
+  const occupied = [];
+  for (const { el, point } of labels) {
+    const [u, v] = project(point);
     el.hidden =
-      (!r && underground) ||
-      (filter && r && r !== filter) ||
-      used.some(([p, q, s]) => Math.abs(p - u) < s + w && Math.abs(q - v) < 43);
+      underground ||
+      occupied.some(
+        ([x, y]) => Math.abs(x - u) < 160 && Math.abs(y - v + 15) < 36,
+      );
     if (!el.hidden) {
-      used.push([u, v, w]);
+      occupied.push([u, v - 15, 93, 29]);
       el.style.left = u + "px";
       el.style.top = v + "px";
     }
+  }
+  const visible = [];
+  for (const m of cars) {
+    const { run, tag } = m.userData;
+    tag.hidden = true;
+    if (!showRoutes || !m.visible) continue;
+    const [u, v] = project(m.position);
+    if (u < 0 || v < 0 || u > innerWidth || v > innerHeight) continue;
+    visible.push({ u, v, run, tag });
+  }
+  // Keep badges near their own train, giving the selected trip priority.
+  visible.sort(
+    (a, b) => Number(b.run === selected) - Number(a.run === selected),
+  );
+  for (const { u, v, run, tag } of visible) {
+    const fits = ([dx, dy]) => {
+      const a = u + dx,
+        b = v + dy;
+      return (
+        a > 12 &&
+        b > 12 &&
+        a < innerWidth - 12 &&
+        b < innerHeight - 12 &&
+        !occupied.some(
+          ([x, y, w, h]) => Math.abs(x - a) < w && Math.abs(y - b) < h,
+        ) &&
+        !visible.some((t) => (t.u - a) ** 2 + (t.v - b) ** 2 < 15 ** 2)
+      );
+    };
+    const previous = preferred.get(run);
+    const offset = previous && fits(previous) ? previous : offsets.find(fits);
+    if (!offset && run !== selected) continue;
+    const [dx, dy] = offset || offsets[0];
+    if (offset) preferred.set(run, offset);
+    const a = u + dx,
+      b = v + dy;
+    occupied.push([a, b, 26, 26]);
+    tag.hidden = false;
+    tag.classList.toggle("picked", run === selected);
+    tag.style.transform = "translate(" + a + "px," + b + "px)";
+    tag.style.setProperty("--angle", Math.atan2(-dy, -dx) + "rad");
   }
 }
 const panel = $("article"),
@@ -425,7 +471,7 @@ window.onkeydown = (e) => {
 $("#info").onclick = () => {
   apply();
   show(
-    "<h2>MiniMTA</h2>Explore Manhattan by subway.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Select a train or station for details.</p><p>MTA weekday schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore Manhattan by subway.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use the tags button to hide them.</p><p>MTA weekday schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -472,20 +518,20 @@ $("#reset").onclick = () => {
   reset();
   $("#close").click();
 };
-canvas.onwheel = (e) => {
+map.onwheel = (e) => {
   e.preventDefault();
   zoom(Math.exp(e.deltaY * 0.001));
 };
 canvas.oncontextmenu = (e) => e.preventDefault();
 let pointers = new Map(),
   drag = 0;
-canvas.onpointerdown = (e) => {
-  canvas.setPointerCapture(e.pointerId);
+map.onpointerdown = (e) => {
+  e.target.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, e);
   drag = pointers.size > 1 ? 10 : 0;
   results.hidden = true;
 };
-canvas.onpointermove = (e) => {
+map.onpointermove = (e) => {
   let p = pointers.get(e.pointerId);
   if (!p) return;
   let dx = e.clientX - p.clientX,
@@ -507,10 +553,10 @@ canvas.onpointermove = (e) => {
   }
   view();
 };
-canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
-canvas.onpointerup = (e) => {
+map.onpointercancel = (e) => pointers.delete(e.pointerId);
+map.onpointerup = (e) => {
   pointers.delete(e.pointerId);
-  if (drag > 5) return;
+  if (drag > 5 || e.target.closest(".marker")) return;
   let best = 18,
     hit;
   for (let m of [...cars, ...pins])
@@ -524,6 +570,7 @@ canvas.onpointerup = (e) => {
     }
   if (hit?.userData.id) station(hit.userData.id);
   else if (hit) {
+    dirty = true;
     selected = hit.userData.run;
     update();
   } else $("#close").click();
@@ -571,7 +618,17 @@ function frame(ms) {
     m.position.set(t.x, 0, t.z);
     m.rotation.y = t.angle;
     m.children[2].material.color.set(color(t.route));
-    m.userData.run = run;
+    if (m.userData.run !== run) {
+      const tag = m.userData.tag;
+      tag.firstChild.textContent = name(t.route);
+      tag.style.background = color(t.route);
+      tag.style.color = ["N", "Q", "R", "W", "L"].includes(t.route)
+        ? "#142338"
+        : "white";
+      tag.title = name(t.route) + " train to " + t.head;
+      tag.setAttribute("aria-label", tag.title);
+      m.userData.run = run;
+    }
   }
   for (; n < cars.length; n++) cars[n].visible = false;
   layout();
