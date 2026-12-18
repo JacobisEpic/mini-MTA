@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>MiniMTA • Manhattan</title>
+  </head>
+  <body>
+    <div id="map"></div>
+    <header>
+      <div class="card logo">
+        <b><i data-lucide="train-front"></i></b>Mini<span>MTA</span>
+      </div>
+      <div class="card search">
+        <i data-lucide="search"></i
+        ><input
+          placeholder="Find a station or line"
+          aria-label="Find a station or line"
+        /><kbd>/</kbd>
+        <section hidden id="results"></section>
+      </div>
+      <button class="card" id="info" title="About MiniMTA">
+        <i data-lucide="info"></i>
+      </button>
+    </header>
+    <div class="card modes">
+      <button id="surface" class="on">
+        <i data-lucide="building-2"></i>Surface</button
+      ><button id="under"><i data-lucide="layers"></i>Underground</button>
+    </div>
+    <div class="card clock">
+      <button id="play" title="Pause or resume">
+        <i data-lucide="pause"></i>
+      </button>
+      <div><strong id="time"></strong><small>Schedule replay</small></div>
+      <button id="speed">1×</button>
+    </div>
+    <aside>
+      <button class="card" id="reset" title="Reset view">
+        <i data-lucide="scan"></i>
+      </button>
+      <div class="card">
+        <button id="plus" title="Zoom in">+</button
+        ><button id="minus" title="Zoom out">−</button>
+      </div>
+      <div class="card">
+        <button id="left" title="Rotate left">
+          <i data-lucide="rotate-ccw"></i></button
+        ><button id="right" title="Rotate right">
+          <i data-lucide="rotate-cw"></i>
+        </button>
+      </div>
+    </aside>
+    <article class="card" hidden>
+      <button id="close" title="Close">×</button>
+      <div id="detail"></div>
+    </article>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

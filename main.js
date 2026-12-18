@@ -1,0 +1,581 @@
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import {
+  createIcons,
+  TrainFront,
+  Search,
+  Info,
+  Building2,
+  Layers,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Scan,
+} from "lucide";
+import "@fontsource-variable/manrope";
+import "./style.css";
+import { city } from "./city";
+import { engine } from "./transit";
+const icons = () =>
+  createIcons({
+    icons: {
+      TrainFront,
+      Search,
+      Info,
+      Building2,
+      Layers,
+      Pause,
+      Play,
+      RotateCcw,
+      RotateCw,
+      Scan,
+    },
+  });
+icons();
+const $ = (s) => document.querySelector(s),
+  map = $("#map");
+const data = await fetch("/mta.json").then((r) => r.json());
+const { stations, patterns, runs } = data,
+  { locate, schedules } = engine(data);
+const palette = {
+  123: "#ed253a",
+  456: "#009653",
+  7: "#ac38bc",
+  ACE: "#075ad9",
+  BDFM: "#ff6510",
+  NQRW: "#ffbd00",
+  JZ: "#915334",
+  L: "#8994a2",
+  S: "#525b70",
+};
+const name = (r) => (r === "GS" ? "S" : r);
+const color = (r) =>
+  Object.entries(palette).find(([k]) => k.includes(name(r)[0]))[1];
+const badge = (r) =>
+  '<span class="badge" style="background:' +
+  color(r) +
+  '">' +
+  name(r) +
+  "</span>";
+const scene = new T.Scene(),
+  cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+const renderer = new T.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  preserveDrawingBuffer: true,
+});
+const canvas = renderer.domElement;
+map.append(canvas);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+const sun = new T.DirectionalLight(0xfff5de, 2.15);
+sun.position.set(35, 65, 18);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, {
+  left: -85,
+  right: 85,
+  top: 85,
+  bottom: -85,
+  far: 250,
+});
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.035;
+scene.add(sun, new T.HemisphereLight(0xfffaff, 0xbad3fa, 1.77));
+const { town, ground } = city(scene, data.land);
+let dirty = true,
+  span,
+  angle,
+  x,
+  z,
+  underground = false,
+  filter = null,
+  selected = null,
+  now = 8 * 3600 + 12 * 60,
+  playing = true,
+  speed = 1;
+const reset = () => {
+  span = innerWidth < 700 ? 57 : 94;
+  angle = 0.89;
+  x = 0;
+  z = -2;
+  view();
+};
+function view() {
+  let h = (span * innerHeight) / innerWidth;
+  Object.assign(cam, {
+    left: -span / 2,
+    right: span / 2,
+    top: h / 2,
+    bottom: -h / 2,
+  });
+  cam.position.set(
+    x + 220 * Math.sin(angle),
+    underground ? 460 : 190,
+    z + 220 * Math.cos(angle),
+  );
+  cam.lookAt(x, 0, z);
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+}
+function resize() {
+  dirty = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.setSize(innerWidth, innerHeight);
+  view();
+}
+reset();
+resize();
+window.onresize = resize;
+const basic = (c) => new T.MeshBasicMaterial({ color: c });
+const tracks = new T.Group();
+scene.add(tracks);
+let lines = new Map();
+for (let [r, , path] of patterns) {
+  if (!lines.has(r)) lines.set(r, new Map());
+  let segs = lines.get(r);
+  for (let i = 1; i < path.length; i++) {
+    let [a, b] = path[i - 1],
+      [c, d] = path[i];
+    if (a === c && b === d) continue;
+    segs.set(
+      [
+        [a, b],
+        [c, d],
+      ]
+        .sort()
+        .join(),
+      [a, b, c, d],
+    );
+  }
+}
+for (let [r, segs] of lines) {
+  const pipe = new T.InstancedMesh(
+    new T.CylinderGeometry(1, 1, 1, 8),
+    basic(color(r)),
+    segs.size,
+  );
+  let i = 0;
+  for (let [a, b, c, d] of segs.values()) {
+    let axis = new T.Vector3(c - a, 0, d - b),
+      l = axis.length();
+    pipe.setMatrixAt(
+      i++,
+      new T.Matrix4().compose(
+        new T.Vector3((a + c) / 2, 0, (b + d) / 2),
+        new T.Quaternion().setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          axis.normalize(),
+        ),
+        new T.Vector3(0.163, l + 0.13, 0.163),
+      ),
+    );
+  }
+  pipe.userData.route = r;
+  pipe.renderOrder = 2;
+  pipe.material.depthTest = false;
+  pipe.material.depthWrite = false;
+  tracks.add(pipe);
+}
+const pins = [];
+for (let [id, [n, a, b, rs]] of Object.entries(stations)) {
+  for (let k = 0; k < 2; k++) {
+    let pin = new T.Mesh(
+      new T.SphereGeometry(k ? 0.215 : 0.33, 10, 8),
+      basic(k ? "white" : "#223043"),
+    );
+    pin.material.depthTest = false;
+    pin.renderOrder = 3 + k;
+    pin.position.set(a, 0, b);
+    pin.userData = { rs, id };
+    tracks.add(pin);
+    if (k) pins.push(pin);
+  }
+}
+const cars = [];
+function train() {
+  let group = new T.Group();
+  for (let [i, [w, h, l, y, c]] of [
+    [0.59, 0.45, 1.88, 0.23, "#132740"],
+    [0.51, 0.33, 1.79, 0.34, "white"],
+    [0.43, 0.12, 1.26, 0.53, "white"],
+  ].entries()) {
+    let m = new T.Mesh(new RoundedBoxGeometry(w, h, l, 2, 0.11), basic(c));
+    m.position.y = y;
+    m.renderOrder = 6 + i;
+    m.material.depthTest = false;
+    group.add(m);
+  }
+  tracks.add(group);
+  cars.push(group);
+  return group;
+}
+const labels = [];
+function label(title, a, y, b, r) {
+  let el = document.createElement(r ? "button" : "div");
+  el.className = r ? "badge marker" : "tag";
+  el.textContent = title;
+  if (r) {
+    el.style.background = color(r);
+    el.onclick = () => line(r);
+  }
+  map.append(el);
+  labels.push({ el, a, y, b, r });
+}
+label("Empire State Building", 0, 13.5, 0);
+label("Central Park", -4, 0.8, -35);
+label("One World Trade Center", 1, 13, 46);
+label("Chrysler Building", 5, 7.7, -6);
+for (let [id, r] of Object.entries({
+  125: "1",
+  137: "1",
+  A31: "A",
+  R22: "N",
+  635: "6",
+  628: "4",
+  L06: "L",
+  D21: "F",
+  726: "7",
+  A18: "C",
+  232: "3",
+  M20: "J",
+  R16: "Q",
+  A38: "E",
+})) {
+  if (stations[id]?.[3].includes(r))
+    label(r, ...[stations[id][1], 1, stations[id][2]], r);
+}
+const project = (p) => {
+  let v = p.clone().project(cam);
+  return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
+};
+function layout() {
+  let used = [];
+  for (let { el, a, y, b, r } of labels) {
+    let [u, v] = project(new T.Vector3(a, r ? 1 : y, b)),
+      w = r ? 18 : 80;
+    el.hidden =
+      (!r && underground) ||
+      (filter && r && r !== filter) ||
+      used.some(([p, q, s]) => Math.abs(p - u) < s + w && Math.abs(q - v) < 43);
+    if (!el.hidden) {
+      used.push([u, v, w]);
+      el.style.left = u + "px";
+      el.style.top = v + "px";
+    }
+  }
+}
+const panel = $("article"),
+  detail = $("#detail"),
+  input = $("input"),
+  results = $("#results");
+function show(html) {
+  panel.hidden = false;
+  results.hidden = true;
+  input.blur();
+  detail.innerHTML = html;
+}
+function apply(r = null) {
+  dirty = true;
+  filter = r;
+  selected = null;
+  for (let m of tracks.children) {
+    let { route, rs } = m.userData;
+    m.visible = !r || route === r || rs?.includes(r);
+  }
+}
+function line(r) {
+  apply(r);
+  show(
+    "<small>WEEKDAY SERVICE</small><h2>" +
+      badge(r) +
+      " Line</h2>" +
+      Object.entries(stations)
+        .filter(([, v]) => v[3].includes(r))
+        .sort((a, b) => a[1][2] - b[1][2])
+        .map(
+          ([id, [n]]) =>
+            '<button class="row" data-id="' + id + '">' + n + "</button>",
+        )
+        .join(""),
+  );
+}
+function station(id, focus) {
+  apply();
+  let [n, a, b, rs] = stations[id];
+  if (focus || innerWidth < 700) {
+    x = a;
+    z = b;
+    span = 35;
+    view();
+  }
+  selected = id;
+  update();
+}
+function update() {
+  if (typeof selected === "string") {
+    let [n, , , rs] = stations[selected];
+    let upcoming = schedules[selected]
+      .map((v) => ({ ...v, wait: (v.time - now + 86400) % 86400 }))
+      .sort((a, b) => a.wait - b.wait);
+    show(
+      "<small>STATION</small><h2>" +
+        n +
+        "</h2>" +
+        rs
+          .map(
+            (r) =>
+              '<button style="display:inline;padding:0;min-width:0" data-route="' +
+              r +
+              '">' +
+              badge(r) +
+              "</button>",
+          )
+          .join("") +
+        "<p>Scheduled departures</p>" +
+        upcoming
+          .slice(0, 5)
+          .map(
+            (v) =>
+              "<p>" +
+              badge(v.route) +
+              " " +
+              v.head +
+              " · " +
+              Math.ceil(v.wait / 60) +
+              " min</p>",
+          )
+          .join(""),
+    );
+  } else if (selected) {
+    let t = locate(selected, now);
+    show(
+      t
+        ? "<small>ESTIMATED POSITION</small><h2>" +
+            badge(t.route) +
+            " To " +
+            t.head +
+            '</h2>Next stop<button class="row" data-id="' +
+            t.next +
+            '">' +
+            stations[t.next][0] +
+            " · " +
+            Math.ceil(t.eta / 60) +
+            ' min</button><button class="row" data-route="' +
+            t.route +
+            '">View line →</button>'
+        : "Trip complete",
+    );
+  }
+}
+function search() {
+  let q = input.value.trim().toLowerCase();
+  results.hidden = false;
+  results.innerHTML =
+    [...lines.keys()]
+      .sort()
+      .filter((r) => !q || name(r).toLowerCase().startsWith(q))
+      .map(
+        (r) =>
+          '<button style="display:inline;padding:0;min-width:0" data-route="' +
+          r +
+          '">' +
+          badge(r) +
+          "</button>",
+      )
+      .join("") +
+      Object.entries(stations)
+        .filter(([, v]) => v[0].toLowerCase().includes(q))
+        .map(
+          ([id, [n, , , rs]]) =>
+            '<button class="row" data-id="' +
+            id +
+            '">' +
+            badge(rs[0]) +
+            n +
+            "</button>",
+        )
+        .join("") || "No matches";
+}
+input.onfocus = input.oninput = search;
+document.onclick = (e) => {
+  let b = e.target.closest("button");
+  if (!e.target.closest(".search")) results.hidden = true;
+  if (b?.dataset.id) station(b.dataset.id, true);
+  if (b?.dataset.route) line(b.dataset.route);
+};
+$("#close").onclick = () => {
+  panel.hidden = true;
+  apply();
+};
+window.onkeydown = (e) => {
+  if (e.key === "Escape") {
+    input.blur();
+    results.hidden = true;
+    $("#close").click();
+  }
+  if (e.key === "/") {
+    e.preventDefault();
+    input.focus();
+  }
+  if (e.key === "Enter" && !results.hidden)
+    results.querySelector("button")?.click();
+};
+$("#info").onclick = () => {
+  apply();
+  show(
+    "<h2>MiniMTA</h2>Explore Manhattan by subway.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Select a train or station for details.</p><p>MTA weekday schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+  );
+};
+function mode(u) {
+  underground = u;
+  town.visible = !u;
+  renderer.shadowMap.needsUpdate = true;
+  ground.children.forEach((m) =>
+    m.material.color.set(u ? "#243954" : "#ffefd0"),
+  );
+  renderer.setClearColor(u ? "#10233a" : "#77cede");
+  $("#surface").classList.toggle("on", !u);
+  $("#under").classList.toggle("on", u);
+  view();
+}
+mode(false);
+$("#surface").onclick = () => mode(false);
+$("#under").onclick = () => mode(true);
+$("#play").onclick = () => {
+  dirty = true;
+  playing = !playing;
+  $("#play").innerHTML =
+    '<i data-lucide="' + (playing ? "pause" : "play") + '"></i>';
+  icons();
+};
+$("#speed").onclick = () => {
+  speed = { 1: 5, 5: 15, 15: 60, 60: 1 }[speed];
+  $("#speed").textContent = speed + "×";
+};
+function zoom(f) {
+  span = Math.max(10, Math.min(420, span * f));
+  view();
+}
+$("#plus").onclick = () => zoom(0.72);
+$("#minus").onclick = () => zoom(1.39);
+$("#left").onclick = () => {
+  angle -= 0.32;
+  view();
+};
+$("#right").onclick = () => {
+  angle += 0.32;
+  view();
+};
+$("#reset").onclick = () => {
+  reset();
+  $("#close").click();
+};
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  zoom(Math.exp(e.deltaY * 0.001));
+};
+canvas.oncontextmenu = (e) => e.preventDefault();
+let pointers = new Map(),
+  drag = 0;
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, e);
+  drag = pointers.size > 1 ? 10 : 0;
+  results.hidden = true;
+};
+canvas.onpointermove = (e) => {
+  let p = pointers.get(e.pointerId);
+  if (!p) return;
+  let dx = e.clientX - p.clientX,
+    dy = e.clientY - p.clientY;
+  drag += Math.hypot(dx, dy);
+  pointers.set(e.pointerId, e);
+  if (pointers.size > 1) {
+    let other = [...pointers.values()].find((v) => v !== e);
+    const dist = (v) =>
+      Math.hypot(other.clientX - v.clientX, other.clientY - v.clientY);
+    zoom((dist(p) + 1) / (dist(e) + 1));
+    return;
+  }
+  if (e.buttons === 2) angle -= dx * 0.008;
+  else {
+    dy *= underground ? 1.11 : 1.53;
+    x -= ((dx * Math.cos(angle) + dy * Math.sin(angle)) * span) / innerWidth;
+    z -= ((dy * Math.cos(angle) - dx * Math.sin(angle)) * span) / innerWidth;
+  }
+  view();
+};
+canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
+canvas.onpointerup = (e) => {
+  pointers.delete(e.pointerId);
+  if (drag > 5) return;
+  let best = 18,
+    hit;
+  for (let m of [...cars, ...pins])
+    if (m.visible) {
+      let [a, b] = project(m.position),
+        d = Math.hypot(e.clientX - a, e.clientY - b);
+      if (d < best) {
+        best = d;
+        hit = m;
+      }
+    }
+  if (hit?.userData.id) station(hit.userData.id);
+  else if (hit) {
+    selected = hit.userData.run;
+    update();
+  } else $("#close").click();
+};
+let last = performance.now(),
+  tick = -1,
+  previousView = "";
+function frame(ms) {
+  const cameraState = [
+    x,
+    z,
+    angle,
+    span,
+    innerWidth,
+    innerHeight,
+    filter,
+    underground,
+  ].join();
+  if (cameraState === previousView && (!playing || ms - last < 32) && !dirty) {
+    if (!playing) last = ms;
+    requestAnimationFrame(frame);
+    return;
+  }
+  dirty = false;
+  previousView = cameraState;
+  if (playing) now = (now + ((ms - last) * speed) / 1000) % 86400;
+  last = ms;
+  if (tick !== Math.floor(now)) {
+    tick = Math.floor(now);
+    let hr = Math.floor(now / 3600);
+    $("#time").textContent =
+      (hr % 12 || 12) +
+      ":" +
+      String(Math.floor(now / 60) % 60).padStart(2, "0") +
+      (hr < 12 ? " AM" : " PM");
+    if (selected && results.hidden && document.activeElement !== input)
+      update();
+  }
+  let n = 0;
+  for (let run of runs) {
+    let t = locate(run, now);
+    if (!t || (filter && filter !== t.route)) continue;
+    let m = cars[n++] || train();
+    m.visible = true;
+    m.position.set(t.x, 0, t.z);
+    m.rotation.y = t.angle;
+    m.children[2].material.color.set(color(t.route));
+    m.userData.run = run;
+  }
+  for (; n < cars.length; n++) cars[n].visible = false;
+  layout();
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
