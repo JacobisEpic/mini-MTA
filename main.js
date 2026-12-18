@@ -260,7 +260,7 @@ function train() {
   tag.append(document.createElement("span"));
   group.userData.tag = tag;
   tag.onclick = (e) => {
-    if (e.detail && drag > 5) return;
+    if (e.detail && dragging) return;
     selected = group.userData.run;
     dirty = true;
     update();
@@ -412,7 +412,7 @@ function line(r) {
 function station(id, focus) {
   apply();
   let [n, a, b, rs] = stations[id];
-  if (focus || innerWidth < 700 || span > 150) {
+  if (focus) {
     x = a;
     z = b;
     span = 35;
@@ -513,6 +513,9 @@ function search() {
         .join("") || "No matches";
 }
 input.onfocus = input.oninput = search;
+input.onclick = () => {
+  if (results.hidden) search();
+};
 document.onclick = (e) => {
   let b = e.target.closest("button");
   if (!e.target.closest(".search")) results.hidden = true;
@@ -592,11 +595,14 @@ map.onwheel = (e) => {
 };
 canvas.oncontextmenu = (e) => e.preventDefault();
 let pointers = new Map(),
-  drag = 0;
+  dragging = false,
+  pinchDistance = null;
 map.onpointerdown = (e) => {
   e.target.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, e);
-  drag = pointers.size > 1 ? 10 : 0;
+  dragging = pointers.size > 1;
+  pinchDistance = null;
+  input.blur();
   results.hidden = true;
 };
 map.onpointermove = (e) => {
@@ -604,13 +610,21 @@ map.onpointermove = (e) => {
   if (!p) return;
   let dx = e.clientX - p.clientX,
     dy = e.clientY - p.clientY;
-  drag += Math.hypot(dx, dy);
+  // Ignore small movements while the finger settles on the screen.
+  if (!dragging && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 9 : 4))
+    return;
+  dragging = true;
   pointers.set(e.pointerId, e);
   if (pointers.size > 1) {
     let other = [...pointers.values()].find((v) => v !== e);
     const dist = (v) =>
       Math.hypot(other.clientX - v.clientX, other.clientY - v.clientY);
-    zoom((dist(p) + 1) / (dist(e) + 1));
+    if (pointers.size !== 2) return;
+    const distance = Math.max(20, dist(e));
+    pinchDistance ??= Math.max(20, dist(p));
+    if (Math.abs(distance - pinchDistance) < 3) return;
+    zoom((pinchDistance / distance) ** 0.8);
+    pinchDistance = distance;
     return;
   }
   if (e.buttons === 2) angle -= dx * 0.008;
@@ -621,10 +635,12 @@ map.onpointermove = (e) => {
   }
   view();
 };
-map.onpointercancel = (e) => pointers.delete(e.pointerId);
+map.onpointercancel = map.onlostpointercapture = (e) =>
+  pointers.delete(e.pointerId);
+window.addEventListener("blur", () => pointers.clear());
 map.onpointerup = (e) => {
   pointers.delete(e.pointerId);
-  if (drag > 5 || e.target.closest(".marker")) return;
+  if (dragging || e.target.closest(".marker")) return;
   let best = 18,
     hit;
   for (let m of [...cars, ...pins])

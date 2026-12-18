@@ -40,6 +40,7 @@ article {
   gap: 12px;
 }
 header {
+  z-index: 3;
   top: 24px;
   left: 24px;
   right: 24px;
@@ -54,6 +55,11 @@ button,
 .clock {
   display: flex;
   align-items: center;
+}
+button,
+input,
+select {
+  touch-action: manipulation;
 }
 button {
   font: inherit;
@@ -109,6 +115,7 @@ svg {
 }
 input {
   font: inherit;
+  font-size: 16px;
   border: none;
   outline: none;
   min-width: 0;
@@ -282,13 +289,15 @@ article button.row {
     margin-right: 5px;
   }
   .search {
-    width: 42%;
+    flex: 1;
+    min-width: 0;
+    max-width: 320px;
     padding: 0 9px;
     gap: 4px;
   }
   input {
-    width: 80%;
-    font-size: 13px;
+    flex: 1;
+    width: 0;
   }
   kbd {
     display: none;
@@ -314,7 +323,8 @@ article button.row {
     top: 70px;
   }
   section {
-    right: -45px;
+    width: min(305px, calc(100vw - 24px));
+    right: -47px;
     top: 50px;
   }
   .modes button {
@@ -355,7 +365,7 @@ section {
   border: none;
   background: white;
   font:
-    700 11px "Manrope Variable",
+    700 16px "Manrope Variable",
     sans-serif;
   color: #51637b;
   cursor: pointer;
@@ -382,5 +392,10 @@ section {
     right: 12px;
     left: auto;
     transform: none;
+  }
+}
+@media (max-width: 850px) {
+  body:has(#results:not([hidden])) article {
+    visibility: hidden;
   }
 }
