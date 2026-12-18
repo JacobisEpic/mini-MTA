@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use npm test for data and interpolation checks. Run node check.js with Vite on port 5173 and Chromium at /usr/bin/chromium for the Linux browser smoke test. It saves desktop and mobile captures in /tmp. Run npm run build and serve dist/ at the root of a static web server with HTTP compression enabled.
+Open the local URL printed by Vite. Use npm test for data and interpolation checks. Run node check.js with Vite on port 5173 and Chromium at /usr/bin/chromium for the Linux browser smoke test. It saves desktop and mobile captures in /tmp. For more coverage, serve dist on port 3000 and run node filters.test.mjs, node touch.test.mjs, node badges.test.mjs and node network.js. The .mjs checks also accept a TEST_URL override. Run npm run build and serve dist/ at the root of a static web server with HTTP compression enabled.
 
 ## Explore
 
@@ -37,6 +37,8 @@ Verify the downloaded calendar, column order, Weekday service ID, route colors a
 ## Design and tradeoffs
 
 prepare.py projects coordinates onto a rotated local grid in roughly 100 m units. It joins trips, shapes and stop times, selects the requested service day, snaps matching vertices to station coordinates and deduplicates service patterns. transit.js computes cumulative distance along each polyline and interpolates between scheduled departure and arrival, including service times beyond midnight. Single-stop visits only supply timetable entries. The day loops without holiday exceptions.
+
+Selecting a line shows its most frequent scheduled stopping pattern and lists other stops separately. The three pairs of identically named, co-located platform IDs share departures, giving 472 distinct locations. A line filter persists until you select All lines, reset the view, choose a landmark or open an unrelated station.
 
 main.js uses an orthographic Three.js camera and draws the network over scenery for readability. Underground is a cutaway diagram with a steeper camera. Shared tracks, trains and station markers can overlap. Filter a line or zoom in to separate them. city.js uses seeded procedural scenery, instanced geometry and cached shadows. The renderer caps pixel density and skips unchanged paused frames. Only the selected day loads, under 750 KB compressed. Changing days resets the view and replay. Software WebGL may run slowly, especially at high resolutions.
 

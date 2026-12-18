@@ -1,3 +1,9 @@
+import {
+  normalize,
+  stationIndex,
+  lineIndex,
+  groupStops,
+} from "./navigation.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
@@ -85,8 +91,14 @@ const data = await loadNetwork().catch((err) => {
   throw err;
 });
 
-const { stations, patterns, runs } = data,
-  { locate, schedules } = engine(data);
+const { patterns, runs } = data,
+  { locate, schedules: platformTrips } = engine(data);
+const { points: stations, departures: schedules } = groupStops(
+  data.stations,
+  platformTrips,
+);
+const findStations = stationIndex(stations),
+  lineDetails = lineIndex(patterns, runs);
 const palette = {
   123: "#ed253a",
   456: "#009653",
@@ -245,54 +257,128 @@ for (let [r, segs] of lines) {
   pipe.material.depthWrite = false;
   tracks.add(pipe);
 }
-const pins = [];
-for (let [id, [n, a, b, rs]] of Object.entries(stations)) {
-  for (let k = 0; k < 2; k++) {
-    let pin = new T.Mesh(
-      new T.SphereGeometry(k ? 0.215 : 0.33, 10, 8),
-      basic(k ? "white" : "#223043"),
-    );
-    pin.material.depthTest = false;
-    pin.renderOrder = 3 + k;
-    pin.position.set(a, 0, b);
-    pin.userData = { rs, id };
-    tracks.add(pin);
-    if (k) pins.push(pin);
+// Lightweight hit targets stay independent from the five GPU draw batches.
+const pins = Object.entries(stations).map(([id, [, x, z, rs]]) => ({
+  position: new T.Vector3(x, 0, z),
+  visible: true,
+  userData: { id, rs },
+}));
+const cars = [];
+const matrix = new T.Matrix4(),
+  scaleVector = new T.Vector3();
+function batch(geometry, color, count, order) {
+  const mesh = new T.InstancedMesh(geometry, basic(color), count);
+  mesh.renderOrder = order;
+  mesh.material.depthTest = false;
+  mesh.material.depthWrite = false;
+  // Filtering and motion change instance bounds. Trains are culled during projection.
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  scene.add(mesh);
+  return mesh;
+}
+const pinLayers = [
+  batch(new T.SphereGeometry(0.33, 10, 8), "#223043", pins.length, 3),
+  batch(new T.SphereGeometry(0.215, 10, 8), "white", pins.length, 4),
+];
+let lastPinScale = 0;
+function updatePins(scale) {
+  if (lastPinScale === scale) return;
+  lastPinScale = scale;
+  matrix.makeScale(scale, scale, scale);
+  let count = 0;
+  for (const pin of pins) {
+    pin.visible = !filter || pin.userData.rs.includes(filter);
+    if (!pin.visible) continue;
+    matrix.setPosition(pin.position);
+    for (const layer of pinLayers) layer.setMatrixAt(count, matrix);
+    count++;
+  }
+  for (const layer of pinLayers) {
+    layer.count = count;
+    layer.instanceMatrix.needsUpdate = true;
   }
 }
-const cars = [];
-function train() {
-  let group = new T.Group();
-  for (let [i, [w, h, l, y, c]] of [
-    [0.59, 0.45, 1.88, 0.23, "#132740"],
-    [0.51, 0.33, 1.79, 0.34, "white"],
-    [0.43, 0.12, 1.26, 0.53, "white"],
-  ].entries()) {
-    let m = new T.Mesh(new RoundedBoxGeometry(w, h, l, 2, 0.11), basic(c));
-    m.position.y = y;
-    m.renderOrder = 6 + i;
-    m.material.depthTest = false;
-    group.add(m);
-  }
-  tracks.add(group);
+
+// Index once by service minute, retaining overnight runs in the next day's buckets.
+// locate() still checks precise start and end seconds within the current bucket.
+const byMinute = Array.from({ length: 1440 }, () => []);
+for (const run of runs) {
+  const from = Math.floor(run[1] / 60),
+    to = Math.floor(run.at(-1) / 60);
+  for (let i = from; i <= to; i++) byMinute[i % 1440].push(run);
+}
+const capacity = Math.max(...byMinute.map((list) => list.length));
+const carLayers = [
+  [0.59, 0.45, 1.88, 0.23, "#132740"],
+  [0.51, 0.33, 1.79, 0.34, "white"],
+  [0.43, 0.12, 1.26, 0.53, "white"],
+].map(([w, h, l, y, c], i) =>
+  batch(
+    new RoundedBoxGeometry(w, h, l, 2, 0.11).translate(0, y, 0),
+    c,
+    capacity,
+    6 + i,
+  ),
+);
+const routeColors = new Map(
+  [...lines.keys()].map((r) => [r, new T.Color(color(r))]),
+);
+const projectionScratch = new T.Vector3();
+const project = (p) => {
+  const v = projectionScratch.copy(p).project(cam);
+  return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
+};
+
+// Keep a badge attached to its trip even as nearby trains enter and leave the view.
+const badges = new Map(),
+  spareBadges = [];
+function newBadge() {
   const tag = document.createElement("button");
   tag.className = "marker";
   tag.append(document.createElement("span"));
-  group.userData.tag = tag;
   tag.onclick = (e) => {
     if (e.detail && dragging) return;
-    selected = group.userData.run;
+    selected = tag.run;
     dirty = true;
     update();
   };
   map.append(tag);
-  cars.push(group);
-  return group;
+  return tag;
 }
-const project = (p) => {
-  let v = p.clone().project(cam);
-  return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
-};
+function showBadge(run, a, b, offset) {
+  let tag = badges.get(run);
+  if (!tag) {
+    tag = spareBadges.pop() || newBadge();
+    badges.set(run, tag);
+    const [route, head] = patterns[run[0]];
+    tag.run = run;
+    tag.firstChild.textContent = name(route);
+    tag.style.background = color(route);
+    tag.style.color = ["N", "Q", "R", "W", "L"].includes(route)
+      ? "#142338"
+      : "white";
+    tag.title = (shuttles[route] || name(route) + " train") + " to " + head;
+    tag.setAttribute("aria-label", tag.title);
+    tag.hidden = false;
+  }
+  tag.inView = true;
+  tag.classList.toggle("picked", run === selected);
+  const u = Math.round(a * 4) / 4,
+    v = Math.round(b * 4) / 4;
+  if (u !== tag.u || v !== tag.v) {
+    tag.style.transform = "translate(" + u + "px," + v + "px)";
+    tag.u = u;
+    tag.v = v;
+  }
+  if (tag.offset !== offset) {
+    tag.style.setProperty(
+      "--angle",
+      Math.atan2(-offset[1], -offset[0]) + "rad",
+    );
+    tag.offset = offset;
+  }
+}
 let showRoutes = true;
 $("#routes").onchange = (e) => {
   showRoutes = e.target.checked;
@@ -317,7 +403,7 @@ places.onchange = () => {
 visit.onchange = () => {
   if (!visit.value) return;
   const point = landmarks[Number(visit.value)];
-  $("#close").click();
+  clearLine();
   mode(false);
   angle = point.y > 5 ? 0.45 : 0;
   const shift = point.y * 0.56;
@@ -334,7 +420,7 @@ for (const r of [...lines.keys()].sort())
 lineSelect.onchange = () => {
   filters(false);
   if (lineSelect.value) line(lineSelect.value);
-  else $("#close").click();
+  else clearLine();
 };
 const offsets = [
   [0, -24],
@@ -345,11 +431,23 @@ const offsets = [
   [22, 14],
 ];
 const preferred = new WeakMap();
+const stationHalo = document.createElement("div");
+stationHalo.className = "stationHalo";
+map.append(stationHalo);
 function layout() {
   const occupied = [];
+  stationHalo.hidden = typeof selected !== "string";
+  if (!stationHalo.hidden) {
+    const [, a, b] = stations[selected],
+      [u, v] = project(new T.Vector3(a, 0, b));
+    stationHalo.style.transform = "translate(" + u + "px," + v + "px)";
+    occupied.push([u, v, 25, 25]);
+  }
   for (const { el, x, y, z, name } of landmarks) {
-    el.hidden = true;
-    if (!places.checked || underground) continue;
+    if (!places.checked || underground) {
+      if (!el.hidden) el.hidden = true;
+      continue;
+    }
     const [a, b] = project(new T.Vector3(x, y, z));
     const half = name.length * 3.7 + 12;
     if (
@@ -360,11 +458,13 @@ function layout() {
       occupied.some(
         ([u, v, w]) => Math.abs(u - a) < half + w && Math.abs(v - b + 28) < 36,
       )
-    )
+    ) {
+      if (!el.hidden) el.hidden = true;
       continue;
+    }
     el.style.left = a + "px";
     el.style.top = b - 13 + "px";
-    el.hidden = false;
+    if (el.hidden) el.hidden = false;
     occupied.push([a, b - 28, half + 12, 30]);
   }
   // Leave the spires clear of route badges, even with captions off.
@@ -385,19 +485,18 @@ function layout() {
     : Math.min(45, Math.max(29, (span / innerWidth) * 385));
   const visible = [];
   for (const m of cars) {
-    const { run, tag } = m.userData;
-    tag.hidden = true;
+    const { run } = m.userData;
     if (!showRoutes || !m.visible) continue;
-    const [u, v] = project(m.position);
+    const { u, v } = m;
     if (span / innerWidth > 0.34 && !filter && run !== selected) continue;
     if (u < 0 || v < 0 || u > innerWidth || v > innerHeight) continue;
-    visible.push({ u, v, run, tag });
+    visible.push({ u, v, run });
   }
   // Keep badges near their own train, giving the selected trip priority.
   visible.sort(
     (a, b) => Number(b.run === selected) - Number(a.run === selected),
   );
-  for (const { u, v, run, tag } of visible) {
+  for (const { u, v, run } of visible) {
     const fits = ([dx, dy]) => {
       const a = u + dx,
         b = v + dy;
@@ -420,31 +519,61 @@ function layout() {
     const a = u + dx,
       b = v + dy;
     occupied.push([a, b, spacing, spacing]);
-    tag.hidden = false;
-    tag.classList.toggle("picked", run === selected);
-    tag.style.transform = "translate(" + a + "px," + b + "px)";
-    tag.style.setProperty("--angle", Math.atan2(-dy, -dx) + "rad");
+    showBadge(run, a, b, offset || offsets[0]);
+  }
+  for (const [run, tag] of badges) {
+    if (tag.inView) {
+      tag.inView = false;
+      continue;
+    }
+    tag.hidden = true;
+    badges.delete(run);
+    spareBadges.push(tag);
   }
 }
 const panel = $("article"),
   detail = $("#detail"),
   input = $(".search input"),
   results = $("#results");
+let lastDetails = "",
+  lastSelection;
 function show(html) {
+  if (
+    !panel.hidden &&
+    lastDetails === html &&
+    selected === lastSelection &&
+    results.hidden
+  )
+    return;
+  const changed =
+    panel.hidden || selected !== lastSelection || selected === null;
+  lastSelection = selected;
+  lastDetails = html;
+
   panel.hidden = false;
   results.hidden = true;
   input.blur();
+  const focus = document.activeElement;
+  const route = detail.contains(focus) && focus.dataset.route;
   detail.innerHTML = html;
+  if (changed) panel.scrollTop = 0;
+  else if (route)
+    detail
+      .querySelector('[data-route="' + route + '"]')
+      ?.focus({ preventScroll: true });
 }
 function apply(r = null) {
   dirty = true;
   filter = r;
   lineSelect.value = r || "";
+  $("#filters").dataset.line = r ? name(r) : "";
+  $("#filters").style.setProperty(
+    "--route-color",
+    r ? color(r) : "transparent",
+  );
   selected = null;
-  for (let m of tracks.children) {
-    let { route, rs } = m.userData;
-    m.visible = !r || route === r || rs?.includes(r);
-  }
+  lastPinScale = 0;
+  for (const m of tracks.children) m.visible = !r || m.userData.route === r;
 }
 function fitNetwork(route) {
   const points = Object.values(stations).filter(
@@ -480,33 +609,25 @@ function fitNetwork(route) {
 }
 $("#network").onclick = () => {
   filters(false);
-  $("#close").click();
+  clearLine();
   fitNetwork();
 };
+function stationRow(id) {
+  const [title, , , routes] = stations[id];
+  return `<button class="row stationRow" data-id="${id}"><span>${title}</span><span class="connections">${routes.map(badge).join("")}</span></button>`;
+}
 function line(r) {
   fitNetwork(r);
   apply(r);
-  show(
-    "<small>" +
-      day.toUpperCase() +
-      " SERVICE</small><h2>" +
-      badge(r) +
-      " " +
-      (shuttles[r] || "Line") +
-      "</h2>" +
-      Object.entries(stations)
-        .filter(([, v]) => v[3].includes(r))
-        .sort((a, b) => a[1][2] - b[1][2])
-        .map(
-          ([id, [n]]) =>
-            '<button class="row" data-id="' + id + '">' + n + "</button>",
-        )
-        .join(""),
-  );
+  const { head, ids, extra } = lineDetails.get(r);
+  show(`<small>${day.toUpperCase()} SERVICE</small><h2>${badge(r)} ${shuttles[r] || "Line"}</h2>
+ <p>Typical trip to ${head}</p>
+ ${ids.map(stationRow).join("")}
+ ${extra.length ? "<p>Other stops on this line</p>" + extra.map(stationRow).join("") : ""}`);
 }
 function station(id, focus) {
-  apply();
-  let [n, a, b, rs] = stations[id];
+  const [, a, b, rs] = stations[id];
+  apply(rs.includes(filter) ? filter : null);
   if (focus) {
     x = a;
     z = b;
@@ -520,6 +641,7 @@ function update() {
   if (typeof selected === "string") {
     let [n, , , rs] = stations[selected];
     let upcoming = (schedules[selected] || [])
+      .filter((v) => !filter || v.route === filter)
       .map((v) => ({ ...v, wait: (v.time - now + 86400) % 86400 }))
       .sort((a, b) => a.wait - b.wait);
     show(
@@ -536,7 +658,12 @@ function update() {
               "</button>",
           )
           .join("") +
-        "<p>Scheduled departures</p>" +
+        "<p>Scheduled departures" +
+        (filter ? " · " + routeName(filter) : "") +
+        "</p>" +
+        (!upcoming.length
+          ? "<small>No departures on this service</small>"
+          : "") +
         upcoming
           .slice(0, 5)
           .map(
@@ -559,7 +686,13 @@ function update() {
             badge(t.route) +
             " To " +
             t.head +
-            '</h2>Next stop<button class="row" data-id="' +
+            "</h2>" +
+            (t.terminal
+              ? "At terminal"
+              : t.atStop
+                ? "At " + stations[t.atStop][0] + " · Next stop"
+                : "Next stop") +
+            '<button class="row" data-id="' +
             t.next +
             '">' +
             stations[t.next][0] +
@@ -573,39 +706,36 @@ function update() {
   }
 }
 function search() {
-  let q = input.value.trim().toLowerCase();
+  filters(false);
+  const q = normalize(input.value);
   results.hidden = false;
-  results.innerHTML =
-    [...lines.keys()]
-      .sort()
-      .filter(
-        (r) =>
-          !q ||
-          name(r).toLowerCase().startsWith(q) ||
-          routeName(r).toLowerCase().includes(q),
-      )
-      .map(
-        (r) =>
-          '<button style="display:inline;padding:0;min-width:0" data-route="' +
-          r +
-          '">' +
-          badge(r) +
-          (shuttles[r] || "") +
-          "</button>",
-      )
-      .join("") +
-      Object.entries(stations)
-        .filter(([, v]) => v[0].toLowerCase().includes(q))
-        .map(
-          ([id, [n, , , rs]]) =>
-            '<button class="row" data-id="' +
-            id +
-            '">' +
-            badge(rs[0]) +
-            n +
-            "</button>",
-        )
-        .join("") || "No matches";
+  results.scrollTop = 0;
+  const matches = [...lines.keys()]
+    .sort()
+    .filter(
+      (r) =>
+        !q ||
+        normalize(name(r)) === q ||
+        normalize(routeName(r)).startsWith(q) ||
+        (q.length > 1 && shuttles[r] && normalize(shuttles[r]).includes(q)),
+    );
+  const services = matches
+    .map(
+      (r) =>
+        `<button class="service" aria-label="${routeName(r)}" data-route="${r}">${badge(r)}${shuttles[r] || ""}</button>`,
+    )
+    .join("");
+  const placesFound = landmarks
+    .map((p, i) =>
+      q.length > 1 && normalize(p.name).includes(q)
+        ? `<button class="row" data-place="${i}">${p.name} <small>Landmark</small></button>`
+        : "",
+    )
+    .join("");
+  const stops = findStations(q)
+    .map(({ id }) => stationRow(id))
+    .join("");
+  results.innerHTML = services + stops + placesFound || "No matches";
 }
 input.onfocus = input.oninput = search;
 input.onclick = () => {
@@ -614,30 +744,58 @@ input.onclick = () => {
 document.onclick = (e) => {
   let b = e.target.closest("button");
   if (!e.target.closest(".search")) results.hidden = true;
+  if (b?.dataset.place !== undefined) {
+    input.blur();
+    results.hidden = true;
+    places.checked = true;
+    places.onchange();
+    visit.value = b.dataset.place;
+    visit.onchange();
+  }
   if (b?.dataset.id) station(b.dataset.id, true);
   if (b?.dataset.route) line(b.dataset.route);
 };
-$("#close").onclick = () => {
+function clearLine() {
   panel.hidden = true;
   apply();
+}
+$("#close").onclick = () => {
+  panel.hidden = true;
+  selected = null;
+  dirty = true;
 };
+
 window.onkeydown = (e) => {
   if (e.key === "Escape") {
-    filters(false);
-    input.blur();
-    results.hidden = true;
-    $("#close").click();
+    if (!options.hidden) {
+      filters(false);
+      $("#filters").focus();
+      return;
+    }
+    if (!results.hidden) {
+      input.blur();
+      results.hidden = true;
+      return;
+    }
+    if (!panel.hidden) $("#close").click();
+    else clearLine();
   }
-  if (e.key === "/") {
+  if (e.key === "/" && e.target !== input) {
     e.preventDefault();
     input.focus();
   }
-  if (e.key === "Enter" && !results.hidden)
+  if (
+    e.key === "Enter" &&
+    e.target === input &&
+    !e.isComposing &&
+    !results.hidden
+  )
     results.querySelector("button")?.click();
 };
 $("#info").onclick = () => {
   filters(false);
-  apply();
+  selected = null;
+  dirty = true;
   show(
     "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>MTA schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
@@ -689,7 +847,7 @@ $("#right").onclick = () => {
 $("#reset").onclick = () => {
   filters(false);
   reset();
-  $("#close").click();
+  clearLine();
 };
 map.onwheel = (e) => {
   e.preventDefault();
@@ -797,14 +955,14 @@ function frame(ms) {
   }
   const scale = Math.min(6, Math.max(1, (span / innerWidth) * 4));
   trackWidth.value = scale;
-  for (const m of tracks.children) {
-    if (m.userData.rs) m.scale.setScalar(scale);
-  }
+  updatePins(scale);
+  scaleVector.setScalar(scale);
   let n = 0;
-  for (let run of runs) {
-    let t = locate(run, now);
-    if (!t || (filter && filter !== t.route)) continue;
-    const [px, py] = project(new T.Vector3(t.x, 0, t.z));
+  for (const run of byMinute[Math.floor(now / 60)]) {
+    if (filter && patterns[run[0]][0] !== filter) continue;
+    const t = locate(run, now);
+    if (!t) continue;
+    const [px, py] = project(projectionScratch.set(t.x, 0, t.z));
     if (
       px < -100 ||
       py < -100 ||
@@ -812,25 +970,22 @@ function frame(ms) {
       py > innerHeight + 100
     )
       continue;
-    let m = cars[n++] || train();
-    m.visible = true;
-    m.scale.setScalar(scale);
-    m.position.set(t.x, 0, t.z);
-    m.rotation.y = t.angle;
-    m.children[2].material.color.set(color(t.route));
-    if (m.userData.run !== run) {
-      const tag = m.userData.tag;
-      tag.firstChild.textContent = name(t.route);
-      tag.style.background = color(t.route);
-      tag.style.color = ["N", "Q", "R", "W", "L"].includes(t.route)
-        ? "#142338"
-        : "white";
-      tag.title =
-        (shuttles[t.route] || name(t.route) + " train") + " to " + t.head;
-      tag.setAttribute("aria-label", tag.title);
-      m.userData.run = run;
-    }
+    const car = (cars[n] ??= { position: new T.Vector3(), userData: {} });
+    car.visible = true;
+    car.u = px;
+    car.v = py;
+    car.position.set(t.x, 0, t.z);
+    car.userData.run = run;
+    matrix.makeRotationY(t.angle).scale(scaleVector).setPosition(car.position);
+    for (const layer of carLayers) layer.setMatrixAt(n, matrix);
+    carLayers[2].setColorAt(n, routeColors.get(t.route));
+    n++;
   }
+  for (const layer of carLayers) {
+    layer.count = n;
+    layer.instanceMatrix.needsUpdate = true;
+  }
+  if (n) carLayers[2].instanceColor.needsUpdate = true;
   for (; n < cars.length; n++) cars[n].visible = false;
   layout();
   renderer.render(scene, cam);

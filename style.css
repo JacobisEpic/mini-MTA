@@ -40,9 +40,9 @@ article {
 }
 header {
   z-index: 3;
-  top: 24px;
-  left: 24px;
-  right: 24px;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
   pointer-events: none;
 }
 header > * {
@@ -72,8 +72,30 @@ button {
   min-width: 46px;
   border-radius: 13px;
 }
-button:hover {
-  background: #eef4fa;
+@media (hover: hover) {
+  button:hover {
+    background: #eef4fa;
+  }
+}
+button:active {
+  filter: brightness(0.92);
+}
+button:focus-visible,
+select:focus-visible,
+.marker:focus-visible,
+.search:has(input:focus-visible) {
+  outline: 3px solid #1946a5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+.search input {
+  height: 100%;
+  background: transparent;
+  color: inherit;
+  -webkit-appearance: none;
+}
+.search input::placeholder {
+  color: #586c84;
 }
 svg {
   width: 21px;
@@ -109,6 +131,7 @@ svg {
 .search {
   padding: 0 16px;
   gap: 10px;
+  min-height: 44px;
   position: relative;
 }
 input {
@@ -137,11 +160,6 @@ kbd,
 #play:hover {
   background: #0953c7;
 }
-.clock {
-  left: 24px;
-  gap: 12px;
-  padding-right: 12px;
-}
 small {
   display: block;
   color: #617088;
@@ -151,25 +169,32 @@ strong {
   font-size: 17px;
 }
 #speed {
-  height: 32px;
-  min-width: 40px;
+  height: 40px;
+  min-width: 44px;
 }
 article,
 section {
   padding: 18px;
   width: 305px;
-  max-height: 55vh;
+  max-height: 55dvh;
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
 }
 article {
-  left: 24px;
-  top: 95px;
+  z-index: 1;
+  left: var(--left);
+  top: calc(var(--top) + 70px);
   display: block;
 }
 #close {
-  position: absolute;
-  right: 4px;
-  top: 4px;
+  position: sticky;
+  float: right;
+  z-index: 1;
+  top: -8px;
+  margin: -8px -10px 0 0;
+  background: #fff;
+  border-radius: 50%;
 }
 h2 {
   margin: 8px 16px 10px 0;
@@ -179,12 +204,14 @@ section {
   position: absolute;
   right: 0;
   top: 64px;
+  max-height: min(50dvh, calc(100dvh - var(--top) - var(--base) - 130px));
 }
 section button,
 article button.row {
   justify-content: start;
   text-align: left;
   width: 100%;
+  min-height: 44px;
   height: auto;
   padding: 10px 4px;
   font-size: 14px;
@@ -250,7 +277,6 @@ article button.row {
 }
 @media (max-width: 850px) {
   header {
-    inset: 12px 12px auto;
     gap: 7px;
   }
   .logo {
@@ -277,26 +303,19 @@ article button.row {
     display: none;
   }
 
-  .clock {
-    bottom: 12px;
-    left: 12px;
-    gap: 6px;
-  }
   article {
-    left: 12px;
-    top: 70px;
+    top: calc(var(--top) + 56px);
   }
   section {
-    width: min(305px, calc(100vw - 24px));
+    width: min(305px, calc(100vw - var(--left) - var(--right)));
     right: 0;
     top: 50px;
   }
 }
 @media (max-width: 700px) {
   article {
-    top: 68px;
-    max-height: 32vh;
-    width: calc(100% - 24px);
+    max-height: 32dvh;
+    width: calc(100% - var(--left) - var(--right));
     padding: 13px 18px;
   }
   article h2 {
@@ -310,6 +329,8 @@ article button.row {
 #map {
   overflow: clip;
   isolation: isolate;
+  padding-top: 100px;
+  text-align: center;
 }
 canvas {
   transform: translateZ(0);
@@ -321,10 +342,6 @@ section {
   opacity: 0.995;
 }
 
-#map {
-  padding-top: 100px;
-  text-align: center;
-}
 @media (max-width: 850px) {
   body:has(#results:not([hidden])) article {
     visibility: hidden;
@@ -333,6 +350,9 @@ section {
 
 :root {
   --gap: clamp(12px, 2vw, 24px);
+  --top: calc(var(--gap) + env(safe-area-inset-top));
+  --left: calc(var(--gap) + env(safe-area-inset-left));
+  --right: calc(var(--gap) + env(safe-area-inset-right));
   --base: calc(var(--gap) + env(safe-area-inset-bottom));
 }
 .clock,
@@ -342,13 +362,13 @@ section {
   z-index: 2;
 }
 .clock {
-  left: var(--gap);
+  left: var(--left);
   gap: 11px;
   padding-right: 17px;
 }
 #filters {
   position: absolute;
-  right: var(--gap);
+  right: var(--right);
   padding: 0 19px;
   font-weight: 800;
 }
@@ -358,22 +378,31 @@ section {
 }
 #options {
   position: absolute;
-  right: var(--gap);
+  right: var(--right);
   bottom: calc(var(--base) + 68px);
   display: block;
   z-index: 4;
-  width: min(338px, 100vw - 2 * var(--gap));
-  max-height: calc(100dvh - var(--base) - 86px);
+  width: min(338px, 100vw - var(--left) - var(--right));
+  max-height: calc(100dvh - var(--base) - var(--top) - 68px);
   overflow: auto;
   overscroll-behavior: contain;
   padding: 10px 18px;
 }
 .heading,
-#options label,
+#options > label,
+.replay-options,
 .viewTools {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.heading {
+  position: sticky;
+  z-index: 1;
+  top: -10px;
+  padding-top: 10px;
+  margin-top: -10px;
+  background: white;
 }
 .heading h2 {
   margin: 0;
@@ -383,7 +412,8 @@ section {
   font-size: 24px;
   margin-right: -11px;
 }
-#options label {
+#options > label,
+.replay-options {
   gap: 8px;
   min-height: 50px;
   border-top: 1px solid #edf0f4;
@@ -427,6 +457,7 @@ section {
     600 16px "Manrope Variable",
     sans-serif;
   min-width: 0;
+  min-height: 40px;
   max-width: 60%;
   margin-left: auto;
   border: 0;
@@ -486,7 +517,120 @@ section {
     height: 54px;
   }
   .clock button {
-    height: 42px;
-    min-width: 42px;
+    height: 44px;
+    min-width: 44px;
   }
+}
+
+@media (pointer: coarse) {
+  /* The extra area follows the existing badge without resizing its glyph. */
+  .marker::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+  }
+  button[data-route]:not(.row) {
+    min-inline-size: 42px !important;
+  }
+}
+@media (max-width: 380px) {
+  .clock {
+    gap: 6px;
+    padding-right: 10px;
+    max-width: calc(100% - var(--left) - var(--right) - 110px);
+  }
+  #filters {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 14px;
+  }
+  #options {
+    padding-inline: 12px;
+  }
+  .logo {
+    padding-inline: 6px 9px;
+  }
+  #replay {
+    font-size: 10px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  article {
+    width: min(305px, 47vw);
+    max-height: calc(100dvh - var(--top) - var(--base) - 142px);
+  }
+  #options {
+    padding-bottom: 6px;
+  }
+  #options > label,
+  .replay-options {
+    min-height: 46px;
+  }
+  .heading {
+    padding-top: 4px;
+  }
+}
+@media (forced-colors: active) {
+  #options input {
+    appearance: auto;
+  }
+  #options input:before {
+    display: none;
+  }
+}
+.stationHalo {
+  position: absolute;
+  top: -12px;
+  left: -12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid #1467ef;
+  box-shadow:
+    0 0 0 2px white,
+    0 2px 9px #11345966;
+  pointer-events: none;
+}
+.stationRow {
+  justify-content: space-between !important;
+  gap: 6px;
+  border-bottom: 1px solid #e9eff5;
+  border-radius: 0;
+}
+.connections {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 48%;
+  flex-shrink: 0;
+}
+.connections .badge {
+  height: 21px;
+  min-width: 21px;
+  font-size: 11px;
+  margin: 1px;
+  padding: 0 3px;
+}
+#results .service {
+  display: inline-flex;
+  width: auto;
+  padding: 0 4px;
+  min-width: 40px;
+  min-height: 42px;
+}
+#filters[data-line]:not([data-line=""]):after {
+  content: attr(data-line);
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: -9px;
+  right: -5px;
+  background: var(--route-color);
+  border: 2px solid white;
+  border-radius: 50%;
+  font: 800 13px Arial;
+  width: 24px;
+  height: 24px;
+  color: white;
 }

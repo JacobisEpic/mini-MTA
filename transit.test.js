@@ -25,6 +25,28 @@ for (const day of ["Weekday", "Saturday", "Sunday"]) {
       }
     }
   });
+  test(
+    day + " replay reaches every scheduled platform and holds through dwell",
+    () => {
+      for (const run of data.runs) {
+        const stops = data.patterns[run[0]][3];
+        if (stops.length < 2) continue;
+        for (let i = 0; i < stops.length; i++) {
+          const id = stops[i][0];
+          const [, x, z] = data.stations[id];
+          const clock = ((run[2 * i + 1] + run[2 * i + 2]) / 2) % 86400;
+          const position = locate(run, clock);
+          assert.equal(position.atStop, id);
+          assert.equal(position.terminal, i === stops.length - 1);
+          assert(
+            position.eta >= 0 &&
+              Math.hypot(x - position.x, z - position.z) < 1e-6,
+            id,
+          );
+        }
+      }
+    },
+  );
   test(day + " every multi-stop trip has a finite position in service", () => {
     for (let run of data.runs) {
       if (run.length === 3) {
@@ -60,4 +82,62 @@ test("overnight trains follow distance along bends", () => {
   });
   const train = locate([0, 86390, 86390, 86410, 86410], 0);
   assert.deepEqual([train.x, train.z, train.eta], [1, 1, 10]);
+});
+
+function dwellFixture() {
+  return {
+    patterns: [
+      [
+        "Q",
+        "Harbor",
+        [
+          [0, 0],
+          [3, 0],
+          [3, 0],
+          [3, 2],
+          [3, 6],
+        ],
+        [
+          ["a", 0],
+          ["b", 1],
+          ["c", 4],
+        ],
+      ],
+    ],
+    runs: [[0, 86410, 86420, 86450, 86480, 86540, 86600]],
+  };
+}
+
+test("a trip starting after 24:00 dwells, turns and finishes at its terminal", () => {
+  const data = dwellFixture();
+  const { locate, schedules } = engine(data);
+  const at = (t) => locate(data.runs[0], t);
+  assert.equal(at(9), undefined);
+  assert.equal(at(10).atStop, "a");
+  assert.equal(at(20).x, 0);
+  assert.equal(at(35).x, 1.5);
+  assert.equal(at(35).atStop, null);
+  for (const t of [50, 65, 80]) {
+    const { x, z, atStop, next, eta, angle } = at(t);
+    assert.deepEqual(
+      [x, z, atStop, next, eta, angle],
+      [3, 0, "b", "c", 140 - t, 0],
+    );
+  }
+  assert.equal(at(110).z, 3);
+  for (const t of [140, 170, 200]) {
+    const { x, z, atStop, eta, terminal } = at(t);
+    assert.deepEqual([x, z, atStop, eta, terminal], [3, 6, "c", 0, true]);
+  }
+  assert.equal(at(201), undefined);
+  assert.equal(schedules.b[0].time, 86480);
+  assert.equal(schedules.c, undefined);
+});
+
+test("shape indexing is repeatable and leaves source data untouched", () => {
+  const data = dwellFixture();
+  const a = engine(data);
+  const b = engine(data);
+  assert.deepEqual(a.locate(data.runs[0], 100), b.locate(data.runs[0], 100));
+  assert.deepEqual(data, dwellFixture());
 });

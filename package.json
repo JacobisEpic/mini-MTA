@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node transit.test.js",
+    "test": "node transit.test.js && node navigation.test.js",
     "dev": "vite",
     "build": "vite build --base=./"
   },

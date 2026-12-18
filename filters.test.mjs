@@ -31,7 +31,7 @@ try {
   await snap("sky");
   assert(
     await p
-      .getByText("Empire State Building", { exact: true })
+      .locator(".landmark", { hasText: "Empire State Building" })
       .first()
       .isVisible(),
   );
@@ -43,6 +43,26 @@ try {
   await p.tap("#filters");
   await p.selectOption("#line", "G");
   assert.match(await p.innerText("article"), /G Line/);
+  await p.tap("article .stationRow:first-of-type");
+  await p.tap("#close");
+  assert.equal(await p.inputValue("#line"), "G");
+  await p.fill(".search input", "Times Square");
+  assert.equal(await p.locator("#results .stationRow").count(), 4);
+  await p.tap("#results .stationRow");
+  assert.equal(await p.inputValue("#line"), "");
+  await p.tap("#close");
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.tap("#filters");
+  await p.tap("#places");
+  await p.selectOption("#visit", { label: "Yankee Stadium" });
+  await snap("stadium");
+  await p.setViewportSize({ width: 360, height: 780 });
+  await p.tap("#filters");
+  await p.selectOption("#visit", { label: "Coney Island Wonder Wheel" });
+  await snap("wonder");
+  await p.tap("#filters");
+  await p.selectOption("#visit", { label: "Unisphere" });
+  await snap("globe");
 } finally {
   await b.close();
 }

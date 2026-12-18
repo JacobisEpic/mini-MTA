@@ -1,48 +1,85 @@
+const DAY = 86400;
+
+// A shape can be shared by many trips. Keep the source coordinates intact so
+// rebuilding an engine from the same feed never appends extra point fields.
+function indexShape([route, head, path, stops]) {
+  const distance = new Float64Array(path.length);
+  const heading = new Float64Array(path.length);
+  for (let i = 1; i < path.length; i++) {
+    const dx = path[i][0] - path[i - 1][0];
+    const dz = path[i][1] - path[i - 1][1];
+    distance[i] = distance[i - 1] + Math.hypot(dx, dz);
+    heading[i] = dx || dz ? Math.atan2(dx, dz) : heading[i - 1];
+  }
+  return { route, head, path, stops, distance, heading };
+}
+
 export function engine({ patterns, runs }) {
+  const shapes = patterns.map(indexShape);
   const schedules = {};
-  for (const [route, head, path, stops] of patterns) {
-    let length = 0;
-    path.forEach(([x, z], i) => {
-      if (i) length += Math.hypot(x - path[i - 1][0], z - path[i - 1][1]);
-      path[i].push(length);
-    });
+  for (const run of runs) {
+    const { route, head, stops } = shapes[run[0]];
+    // Each run is [pattern, arrival0, departure0, arrival1, departure1, ...].
+    // The terminal can have a departure timestamp but takes no new riders.
+    for (let i = 0; i < stops.length - 1; i++) {
+      const id = stops[i][0];
+      (schedules[id] ??= []).push({ route, head, time: run[2 * i + 2] });
+    }
   }
-  for (const [p, ...times] of runs) {
-    const [route, head, , stops] = patterns[p];
-    stops
-      .slice(0, -1)
-      .forEach(([id], i) =>
-        (schedules[id] ??= []).push({ route, head, time: times[i * 2 + 1] }),
-      );
-  }
+
   function locate(run, now) {
-    const [route, head, path, stops] = patterns[run[0]];
-    const t = now < run[1] ? now + 86400 : now;
-    if (t < run[1] || t > run.at(-1) || path.length < 2) return;
-    let i = 1;
-    while (i < stops.length - 1 && t > run[2 * i + 1]) i++;
-    let start = path[stops[i - 1][1]][2],
-      end = path[stops[i][1]][2];
-    let d =
-      start +
-      (end - start) *
-        Math.max(
-          0,
-          (t - run[2 * i]) / Math.max(1, run[2 * i + 1] - run[2 * i]),
-        );
-    let j = 1;
-    while (j < path.length - 1 && path[j][2] < d) j++;
-    let [x, z, a] = path[j - 1],
-      [u, v, b] = path[j],
-      f = (d - a) / (b - a || 1);
+    // GTFS retains service-day times beyond 24:00, even for trips that
+    // *start* after midnight. Reject inactive runs before touching geometry.
+    const t = now < run[1] ? now + DAY : now;
+    if (t < run[1] || t > run[run.length - 1] || run.length < 5) return;
+    const { route, head, path, stops, distance, heading } = shapes[run[0]];
+    if (path.length < 2) return;
+
+    // Find the first future arrival. During a dwell the next stop already
+    // refers to the outgoing leg, but the vehicle stays at the platform.
+    let i = 1,
+      last = stops.length - 1;
+    while (i < last) {
+      const mid = (i + last) >>> 1;
+      if (run[2 * mid + 1] <= t) i = mid + 1;
+      else last = mid;
+    }
+    const departure = run[2 * i],
+      arrival = run[2 * i + 1];
+    const terminal = t >= arrival;
+    const from = stops[i - 1][1],
+      to = stops[i][1];
+    const fraction = terminal
+      ? 1
+      : t <= departure
+        ? 0
+        : (t - departure) / (arrival - departure);
+    const d = distance[from] + fraction * (distance[to] - distance[from]);
+
+    // Search only this leg. Advancing past equal distances skips duplicate
+    // shape vertices and keeps the outgoing heading while stopped.
+    let j = from + 1,
+      end = to;
+    while (j < end) {
+      const mid = (j + end) >>> 1;
+      if (distance[mid] <= d) j = mid + 1;
+      else end = mid;
+    }
+    const [x, z] = path[j - 1],
+      [u, v] = path[j];
+    const f = terminal
+      ? 1
+      : (d - distance[j - 1]) / (distance[j] - distance[j - 1] || 1);
     return {
       route,
       head,
       x: x + (u - x) * f,
       z: z + (v - z) * f,
-      angle: Math.atan2(u - x, v - z),
+      angle: heading[j],
       next: stops[i][0],
-      eta: run[2 * i + 1] - t,
+      eta: Math.max(0, arrival - t),
+      atStop: terminal ? stops[i][0] : t <= departure ? stops[i - 1][0] : null,
+      terminal,
     };
   }
   return { locate, schedules };
