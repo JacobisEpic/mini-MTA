@@ -95,22 +95,25 @@
         <button id="reset" aria-label="Reset view" title="Reset view">
           <i data-lucide="scan"></i>
         </button>
-        <button id="left" aria-label="Rotate left" title="Rotate left">
-          <i data-lucide="rotate-ccw"></i>
-        </button>
-        <button id="right" aria-label="Rotate right" title="Rotate right">
-          <i data-lucide="rotate-cw"></i>
-        </button>
         <button id="minus" aria-label="Zoom out" title="Zoom out">−</button
         ><button id="plus" aria-label="Zoom in" title="Zoom in">+</button>
       </div>
+      <small class="gestureHint"
+        >Twist two fingers to rotate. Slide both up or down to tilt.</small
+      >
       <button id="info"><i data-lucide="info"></i>About MiniMTA</button>
     </aside>
     <article class="card" aria-label="Map details" hidden>
       <button id="close" aria-label="Close" title="Close">×</button>
       <div id="detail"></div>
     </article>
-    <div id="map" role="region" aria-label="Interactive NYC Subway map"></div>
+    <div
+      id="map"
+      tabindex="0"
+      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+      role="region"
+      aria-label="Interactive NYC Subway map"
+    ></div>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

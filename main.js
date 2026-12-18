@@ -1,3 +1,4 @@
+import { startGesture, limitTilt, limitSpan, offset } from "./gestures.js";
 import { feeds, liveIndex, refresh, position, feedAge } from "./realtime.js";
 import {
   normalize,
@@ -15,8 +16,6 @@ import {
   SlidersHorizontal,
   Pause,
   Play,
-  RotateCcw,
-  RotateCw,
   Map as MapIcon,
   Scan,
 } from "lucide";
@@ -34,8 +33,6 @@ const icons = () =>
 
       Pause,
       Play,
-      RotateCcw,
-      RotateCw,
       Map: MapIcon,
 
       Scan,
@@ -212,6 +209,7 @@ const { town, ground, landmarks } = city(scene, data.land, stations);
 let dirty = true,
   span,
   angle,
+  tilt,
   x,
   z,
   underground = false,
@@ -220,9 +218,11 @@ let dirty = true,
   now = live ? Date.now() / 1000 : 8 * 3600 + 12 * 60,
   playing = true,
   speed = 1;
+const defaultTilt = () => Math.atan2(620, underground ? 1296 : 535);
 const reset = () => {
   span = innerWidth < 700 ? 43 : Math.max(65, (innerWidth / innerHeight) * 54);
   angle = 0;
+  tilt = defaultTilt();
   x = 0;
   z = -3;
   view();
@@ -235,12 +235,11 @@ function view() {
     top: h / 2,
     bottom: -h / 2,
   });
-  cam.position.set(
-    x + 620 * Math.sin(angle),
-    underground ? 1296 : 535,
-    z + 620 * Math.cos(angle),
-  );
-  cam.lookAt(x, 0, z);
+  // Explicit rotation keeps the bearing stable at a perfectly vertical view.
+  cam.rotation.set(tilt - Math.PI / 2, angle, 0, "YXZ");
+  cam.position.set(0, 0, 1200).applyQuaternion(cam.quaternion);
+  cam.position.x += x;
+  cam.position.z += z;
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
 }
@@ -646,9 +645,10 @@ function fitNetwork(route) {
   const [west, east] = bounds(1),
     [north, south] = bounds(2);
   angle = 0;
+  tilt = defaultTilt();
   x = (west + east) / 2;
   z = (north + south) / 2;
-  const scale = underground ? 0.902 : 0.654;
+  const scale = Math.cos(tilt);
   const mobile = innerWidth < 700;
   const top = route && mobile ? innerHeight * 0.41 : 85,
     bottom = 90;
@@ -890,11 +890,12 @@ $("#info").onclick = () => {
   selected = null;
   dirty = true;
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
   underground = u;
+  tilt = defaultTilt();
   town.visible = !u;
   renderer.shadowMap.needsUpdate = true;
   ground.children.forEach((m) =>
@@ -934,19 +935,11 @@ $("#speed").onclick = () => {
     day + " replay" + (speed > 1 ? " · " + speed + "×" : "");
 };
 function zoom(f) {
-  span = Math.max(10, Math.min(1600, span * f));
+  span = limitSpan(span * f);
   view();
 }
 $("#plus").onclick = () => zoom(0.72);
 $("#minus").onclick = () => zoom(1.39);
-$("#left").onclick = () => {
-  angle -= 0.32;
-  view();
-};
-$("#right").onclick = () => {
-  angle += 0.32;
-  view();
-};
 $("#reset").onclick = () => {
   filters(false);
   reset();
@@ -956,53 +949,101 @@ map.onwheel = (e) => {
   e.preventDefault();
   zoom(Math.exp(e.deltaY * 0.001));
 };
-canvas.oncontextmenu = (e) => e.preventDefault();
-let pointers = new Map(),
-  dragging = false,
-  pinchDistance = null;
+map.oncontextmenu = (e) => e.preventDefault();
+map.onkeydown = (e) => {
+  if (
+    e.target !== map ||
+    !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+  )
+    return;
+  e.preventDefault();
+  if (e.key === "ArrowLeft") angle -= Math.PI / 12;
+  if (e.key === "ArrowRight") angle += Math.PI / 12;
+  if (e.key === "ArrowUp") tilt = limitTilt(tilt + Math.PI / 24);
+  if (e.key === "ArrowDown") tilt = limitTilt(tilt - Math.PI / 24);
+  view();
+};
+const pointers = new Map();
+let dragging = false,
+  gesture = null,
+  gesturePending = false,
+  waitForRelease = false;
+function sampleGesture() {
+  if (!gesturePending || !gesture || pointers.size !== 2) return;
+  gesturePending = false;
+  const result = gesture([...pointers.values()]);
+  if (!result) return;
+  if (
+    (angle !== 0 && result.angle === 0) ||
+    (tilt !== 0 && result.tilt === 0)
+  ) {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      navigator.vibrate?.(8);
+  }
+  ({ x, z, angle, tilt, span } = result);
+  view();
+}
+function clearPointers() {
+  pointers.clear();
+  gesture = null;
+  gesturePending = false;
+  waitForRelease = false;
+}
+window.addEventListener("blur", clearPointers);
+window.addEventListener("resize", clearPointers);
 map.onpointerdown = (e) => {
   e.target.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, e);
   dragging = pointers.size > 1;
-  pinchDistance = null;
+  if (pointers.size === 2) {
+    waitForRelease = false;
+    gesture = startGesture(
+      [...pointers.values()],
+      { x, z, angle, tilt, span },
+      innerWidth,
+      innerHeight,
+    );
+  } else if (pointers.size > 2) waitForRelease = true;
   input.blur();
   results.hidden = true;
 };
 map.onpointermove = (e) => {
-  let p = pointers.get(e.pointerId);
-  if (!p) return;
-  let dx = e.clientX - p.clientX,
+  const p = pointers.get(e.pointerId);
+  if (!p || waitForRelease) return;
+  if (pointers.size === 2) {
+    pointers.set(e.pointerId, e);
+    // Sample both fingers in the same frame, even when events arrive separately.
+    gesturePending = true;
+    return;
+  }
+  const dx = e.clientX - p.clientX,
     dy = e.clientY - p.clientY;
-  // Ignore small movements while the finger settles on the screen.
   if (!dragging && Math.hypot(dx, dy) < (e.pointerType === "touch" ? 9 : 4))
     return;
   dragging = true;
   pointers.set(e.pointerId, e);
-  if (pointers.size > 1) {
-    let other = [...pointers.values()].find((v) => v !== e);
-    const dist = (v) =>
-      Math.hypot(other.clientX - v.clientX, other.clientY - v.clientY);
-    if (pointers.size !== 2) return;
-    const distance = Math.max(20, dist(e));
-    pinchDistance ??= Math.max(20, dist(p));
-    if (Math.abs(distance - pinchDistance) < 3) return;
-    zoom((pinchDistance / distance) ** 0.8);
-    pinchDistance = distance;
-    return;
-  }
-  if (e.buttons === 2) angle -= dx * 0.008;
-  else {
-    dy *= underground ? 1.11 : 1.53;
-    x -= ((dx * Math.cos(angle) + dy * Math.sin(angle)) * span) / innerWidth;
-    z -= ((dy * Math.cos(angle) - dx * Math.sin(angle)) * span) / innerWidth;
+  if (e.buttons === 2) {
+    angle -= dx * 0.008;
+    tilt = limitTilt(tilt - dy * 0.005);
+  } else {
+    const [mx, mz] = offset(dx, dy, { angle, tilt, span }, innerWidth);
+    x -= mx;
+    z -= mz;
   }
   view();
 };
-map.onpointercancel = map.onlostpointercapture = (e) =>
+function release(e) {
+  if (!pointers.has(e.pointerId)) return false;
+  sampleGesture();
   pointers.delete(e.pointerId);
-window.addEventListener("blur", () => pointers.clear());
+  gesture = null;
+  gesturePending = false;
+  waitForRelease = pointers.size > 0;
+  return true;
+}
+map.onpointercancel = map.onlostpointercapture = release;
 map.onpointerup = (e) => {
-  if (!pointers.delete(e.pointerId)) return;
+  if (!release(e)) return;
   if (dragging || e.target.closest(".marker")) return;
   let best = 18,
     hit;
@@ -1026,10 +1067,12 @@ let last = performance.now(),
   tick = -1,
   previousView = "";
 function frame(ms) {
+  sampleGesture();
   const cameraState = [
     x,
     z,
     angle,
+    tilt,
     span,
     innerWidth,
     innerHeight,
