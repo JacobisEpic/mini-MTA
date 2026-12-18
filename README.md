@@ -17,7 +17,7 @@ Open the local URL printed by Vite. Use npm test for data and interpolation chec
 
 ## Explore
 
-Manhattan opens upright. Open Filters to choose a line, toggle Underground or Train labels, or enable Landmarks and jump to a point of interest. In the same panel, tap the folded map to frame the entire system. Selecting a line frames its stations. Drag to pan. Pinch, scroll or use + and − to zoom. Twist two fingers to rotate around their midpoint. Slide two fingers together up to tilt toward the skyline or down for an overhead view. On desktop, right-drag horizontally or vertically, or focus the map and use the arrow keys. Returning to the upright bearing or flat view requests a short vibration on supported browsers with reduced motion off. Safari on iPhone does not expose the Vibration API. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for MTA predictions or replay departures or a line in search to isolate a service. Zoom in to reveal overlapping badges. Search with / and close with Escape. Switch to Underground to remove buildings. Pause Live to freeze the current snapshot and resume to fetch a fresh one. Playback speed controls are available for schedule replays.
+Manhattan opens upright. Open Filters to choose a line, toggle Underground or Train labels, or enable Landmarks and jump to a point of interest. In the same panel, tap the folded map to frame the entire system. Selecting a line frames its stations. Drag to pan. Pinch, scroll or use + and − to zoom. Twist two fingers to rotate around their midpoint. Slide two fingers together up to tilt toward the skyline or down for an overhead view. On desktop, right-drag horizontally or vertically, or focus the map and use the arrow keys. Returning to the upright bearing or flat view requests a short vibration on supported browsers with reduced motion off. Safari on iPhone does not expose the Vibration API. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for upcoming trains grouped by direction or a line in search to isolate a service. Zoom in to reveal overlapping badges. Search with / and close with Escape. Switch to Underground to remove buildings. Pause Live to freeze the current snapshot and resume to fetch a fresh one. Playback speed controls are available for schedule replays.
 
 ## Live data
 
@@ -32,6 +32,7 @@ Run node live.test.mjs with dist served at port 3000 to check two rounds of feed
 ## Sources and update procedure
 
 - [MTA NYCT subway static GTFS](https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip) from the [MTA developer resources](https://www.mta.info/developers). The bundled calendar spans November 1, 2026 through May 15, 2027. Contains 8,349 weekday, 6,090 Saturday and 5,530 Sunday trips, 475 parent stop IDs and 28 weekday route IDs including express variants and three shuttles. Excludes the separate Staten Island Railway. Parent IDs can represent separate platforms in one transfer complex.
+- [MTA Subway Stations](https://data.ny.gov/d/39hk-dx4f) via NY Open Data. Platform suffixes select the north or south direction label. At 34 St–Hudson Yards, departing 7 trains use Queens because the station table lists Last Stop on the departure side. Each group shows up to three upcoming trains.
 - [NYC borough boundaries GeoJSON](https://github.com/dwillis/nyc-maps/blob/master/boroughs.geojson) via dwillis/nyc-maps. Includes four boroughs with subway service. This is a simplified historical shoreline.
 - Unofficial project. Check the [MTA data terms](https://www.mta.info/developers) before public distribution. Manrope via Fontsource and icons via Lucide.
 
@@ -40,7 +41,9 @@ To rebuild the included JSON using Python 3.10+ with the standard library, run f
 ```sh
 curl -fL https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip -o /tmp/subway.zip
 curl -fL https://raw.githubusercontent.com/dwillis/nyc-maps/master/boroughs.geojson -o /tmp/boroughs.json
+curl -fL 'https://data.ny.gov/resource/39hk-dx4f.csv?$limit=1000' -o /tmp/station-meta.csv
 for day in Weekday Saturday Sunday; do python3 prepare.py /tmp/subway.zip /tmp/boroughs.json "$day"; done
+python3 prepare_directions.py /tmp/subway.zip /tmp/station-meta.csv
 npm test
 ```
 

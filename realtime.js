@@ -159,7 +159,16 @@ export function liveIndex({ patterns, runs }, stations) {
           if (!stations[s.id] || !time || time < now - 5) continue;
           const point = stations[s.id];
           if (!departures.has(point)) departures.set(point, []);
-          departures.get(point).push({ time, head, route, observed: v.time });
+          departures
+            .get(point)
+            .push({
+              time,
+              head,
+              route,
+              stationId: s.id,
+              direction: s.stop.at(-1),
+              observed: v.time,
+            });
         }
         const run = old.get(key) || {};
         const reported = stops[j];

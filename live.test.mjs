@@ -34,7 +34,7 @@ try {
   await p.screenshot({ path: "/tmp/live-screen.png" });
   await p.fill(".search input", "Times Square");
   await p.tap("#results .stationRow");
-  await p.waitForSelector("article:has-text('MTA predictions')");
+  await p.waitForSelector("article:has-text('Upcoming trains')");
   console.log(await p.innerText("article"));
   await p.screenshot({ path: "/tmp/live-station.png" });
   await p.tap("#close");

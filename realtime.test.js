@@ -58,6 +58,8 @@ test("reported dwell, estimated movement around a bend and terminal exclusion", 
   assert.equal(position(run, 1085).z, 0.5);
   assert.equal(position(run, 1085).eta, 25);
   assert.equal(departures.get(stations.B)[0].time, 1120);
+  assert.equal(departures.get(stations.B)[0].direction, "N");
+  assert.equal(departures.get(stations.B)[0].stationId, "B");
   assert(!departures.has(stations.C));
 });
 test("in-transit estimate and selection survive a feed refresh", () => {

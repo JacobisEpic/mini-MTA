@@ -141,3 +141,45 @@ test("shape indexing is repeatable and leaves source data untouched", () => {
   assert.deepEqual(a.locate(data.runs[0], 100), b.locate(data.runs[0], 100));
   assert.deepEqual(data, dwellFixture());
 });
+
+import { departureGroups, directionLabel } from "./departures.js";
+test("each scheduled departure has an official direction for all service days", () => {
+  for (const day of ["Weekday", "Saturday", "Sunday"]) {
+    const data = JSON.parse(
+      gunzipSync(fs.readFileSync("public/" + day + ".json.gz")),
+    );
+    const { schedules } = engine(data);
+    for (const [id, trains] of Object.entries(schedules)) {
+      for (const train of trains) {
+        assert.equal(id, train.stationId);
+        assert.notEqual(
+          directionLabel(id, train.direction),
+          "Other trains",
+          id,
+        );
+      }
+    }
+  }
+});
+test("a busy direction never crowds out the opposite direction", () => {
+  const rows = ["S", "S", "S", "S", "S", "N", "N"].map((direction, wait) => ({
+    stationId: "127",
+    direction,
+    wait,
+  }));
+  const groups = departureGroups(rows);
+  assert.deepEqual(
+    groups.map((g) => [g.label, g.trains.map((t) => t.wait)]),
+    [
+      ["Uptown", [5, 6]],
+      ["Downtown", [0, 1, 2]],
+    ],
+  );
+  assert.deepEqual(departureGroups([]), []);
+});
+test("crosstown and terminal platforms use local destination labels", () => {
+  assert.equal(directionLabel("L03", "N"), "West Side");
+  assert.equal(directionLabel("L03", "S"), "Brooklyn");
+  assert.equal(directionLabel("726", "N"), "Queens");
+  assert.equal(directionLabel("725", "S"), "Hudson Yards");
+});

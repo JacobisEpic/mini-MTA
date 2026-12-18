@@ -1,3 +1,4 @@
+import { departureGroups } from "./departures.js";
 import { startGesture, limitTilt, limitSpan, offset } from "./gestures.js";
 import { feeds, liveIndex, refresh, position, feedAge } from "./realtime.js";
 import {
@@ -712,46 +713,36 @@ function update() {
         wait: live ? v.time - now : (v.time - now + 86400) % 86400,
       }))
       .sort((a, b) => a.wait - b.wait);
-    show(
-      "<small>STATION</small><h2>" +
-        n +
-        "</h2>" +
-        rs
-          .map(
-            (r) =>
-              '<button style="display:inline;padding:0;min-width:0" data-route="' +
-              r +
-              '">' +
-              badge(r) +
-              "</button>",
-          )
-          .join("") +
-        (live
-          ? playing
-            ? "<p>MTA predictions"
-            : "<p>Paused predictions"
-          : "<p>Scheduled departures") +
-        (filter ? " · " + routeName(filter) : "") +
-        "</p>" +
-        (!upcoming.length
-          ? live
-            ? "<small>No current predictions for this stop.</small>"
-            : "<small>No departures on this service</small>"
-          : "") +
-        upcoming
-          .slice(0, 5)
+    const heading = live
+      ? playing
+        ? "Upcoming trains"
+        : "Paused snapshot"
+      : "Scheduled departures";
+    const services = rs
+      .map(
+        (r) =>
+          `<button class="stationRoute" aria-label="${routeName(r)}" data-route="${r}">${badge(r)}</button>`,
+      )
+      .join("");
+    const groups = departureGroups(upcoming)
+      .map(({ label, trains }) => {
+        const arrow = label.startsWith("Uptown")
+          ? "↑ "
+          : label === "Downtown"
+            ? "↓ "
+            : "";
+        const rows = trains
           .map(
             (v) =>
-              "<p>" +
-              badge(v.route) +
-              " " +
-              v.head +
-              " · " +
-              Math.ceil(v.wait / 60) +
-              " min</p>",
+              `<li>${badge(v.route)}<span>${v.head}</span><b>${v.wait < 60 ? "Due" : Math.ceil(v.wait / 60) + " min"}</b></li>`,
           )
-          .join(""),
-    );
+          .join("");
+        return `<div class="directionGroup"><h3>${arrow}${label}</h3><ul>${rows}</ul></div>`;
+      })
+      .join("");
+    show(`<div class="departures"><small>${heading}${filter ? " · " + routeName(filter) : ""}</small><h2>${n}</h2>
+      <div class="stationServices">${services}</div>
+      ${groups || "<p>No upcoming trains to show.</p>"}</div>`);
   } else if (selected) {
     let t = live
       ? !selected.lost && position(selected, now)

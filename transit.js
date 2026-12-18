@@ -1,3 +1,4 @@
+import { replayDirection } from "./departures.js";
 const DAY = 86400;
 
 // A shape can be shared by many trips. Keep the source coordinates intact so
@@ -11,19 +12,33 @@ function indexShape([route, head, path, stops]) {
     distance[i] = distance[i - 1] + Math.hypot(dx, dz);
     heading[i] = dx || dz ? Math.atan2(dx, dz) : heading[i - 1];
   }
-  return { route, head, path, stops, distance, heading };
+  return {
+    route,
+    head,
+    path,
+    stops,
+    distance,
+    heading,
+    direction: replayDirection(stops),
+  };
 }
 
 export function engine({ patterns, runs }) {
   const shapes = patterns.map(indexShape);
   const schedules = {};
   for (const run of runs) {
-    const { route, head, stops } = shapes[run[0]];
+    const { route, head, stops, direction } = shapes[run[0]];
     // Each run is [pattern, arrival0, departure0, arrival1, departure1, ...].
     // The terminal can have a departure timestamp but takes no new riders.
     for (let i = 0; i < stops.length - 1; i++) {
       const id = stops[i][0];
-      (schedules[id] ??= []).push({ route, head, time: run[2 * i + 2] });
+      (schedules[id] ??= []).push({
+        route,
+        head,
+        stationId: id,
+        direction,
+        time: run[2 * i + 2],
+      });
     }
   }
 
