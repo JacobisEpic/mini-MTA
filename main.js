@@ -314,7 +314,7 @@ for (let [r, segs] of lines) {
   pipe.material.depthWrite = false;
   tracks.add(pipe);
 }
-// Lightweight hit targets stay independent from the five GPU draw batches.
+// Lightweight hit targets stay independent from the GPU draw batches.
 const pins = Object.entries(stations).map(([id, [, x, z, rs]]) => ({
   position: new T.Vector3(x, 0, z),
   visible: true,
@@ -369,16 +369,20 @@ const capacity = Math.max(
   live ? 1024 : 0,
   ...byMinute.map((list) => list.length),
 );
+// A dark chassis separates the white shell from any track color. The roof
+// carries the route color and both ends have recessed cab windows.
 const carLayers = [
-  [0.59, 0.45, 1.88, 0.23, "#132740"],
-  [0.51, 0.33, 1.79, 0.34, "white"],
-  [0.43, 0.12, 1.26, 0.53, "white"],
-].map(([w, h, l, y, c], i) =>
+  [0.93, 0.5, 1.59, 0.25, 0, "#102439"],
+  [0.78, 0.38, 1.43, 0.32, 0, "#ffffff"],
+  [0.74, 0.15, 0.86, 0.51, 0, "#ffffff"],
+  [0.46, 0.08, 0.13, 0.52, 0.55, "#233d53"],
+  [0.46, 0.08, 0.13, 0.52, -0.55, "#233d53"],
+].map(([w, h, l, y, z, c], i) =>
   batch(
-    new RoundedBoxGeometry(w, h, l, 2, 0.11).translate(0, y, 0),
+    new RoundedBoxGeometry(w, h, l, 2, i < 2 ? 0.18 : 0.08).translate(0, y, z),
     c,
     capacity,
-    6 + i,
+    i === 2 ? 11 : 6 + i,
   ),
 );
 const routeColors = new Map(
@@ -406,7 +410,7 @@ function newBadge() {
   map.append(tag);
   return tag;
 }
-function showBadge(run, a, b, offset) {
+function showBadge(run, a, b, size) {
   let tag = badges.get(run);
   if (!tag) {
     tag = spareBadges.pop() || newBadge();
@@ -414,7 +418,7 @@ function showBadge(run, a, b, offset) {
     const [route, head] = live ? [run.route, run.head] : patterns[run[0]];
     tag.run = run;
     tag.firstChild.textContent = name(route);
-    tag.style.background = color(route);
+    tag.classList.toggle("express", name(route).length > 1);
     tag.style.color = ["N", "Q", "R", "W", "L"].includes(route)
       ? "#142338"
       : "white";
@@ -431,12 +435,9 @@ function showBadge(run, a, b, offset) {
     tag.u = u;
     tag.v = v;
   }
-  if (tag.offset !== offset) {
-    tag.style.setProperty(
-      "--angle",
-      Math.atan2(-offset[1], -offset[0]) + "rad",
-    );
-    tag.offset = offset;
+  if (tag.size !== size) {
+    tag.style.setProperty("--glyph", size + "px");
+    tag.size = size;
   }
 }
 let showRoutes = true;
@@ -482,15 +483,6 @@ lineSelect.onchange = () => {
   if (lineSelect.value) line(lineSelect.value);
   else clearLine();
 };
-const offsets = [
-  [0, -24],
-  [0, 24],
-  [-22, -14],
-  [22, -14],
-  [-22, 14],
-  [22, 14],
-];
-const preferred = new WeakMap();
 const stationHalo = document.createElement("div");
 stationHalo.className = "stationHalo";
 map.append(stationHalo);
@@ -527,59 +519,25 @@ function layout() {
     if (el.hidden) el.hidden = false;
     occupied.push([a, b - 28, half + 12, 30]);
   }
-  // Leave the spires clear of route badges, even with captions off.
-  if (!underground)
-    for (const { x, y, z } of landmarks) {
-      if (y < 5) continue;
-      const [a, top] = project(new T.Vector3(x, y, z));
-      const [, base] = project(new T.Vector3(x, 0, z));
-      occupied.push([
-        a,
-        (top + base) / 2,
-        11 + (innerWidth / span) * 0.92,
-        (base - top) / 2 + 10,
-      ]);
+  // Route glyphs stay upright on the roof at every bearing. In a stack
+  // keep just the top train's glyph, never move it onto a different track.
+  if (showRoutes) {
+    for (let i = cars.length - 1; i >= 0; i--) {
+      const car = cars[i];
+      if (!car.visible) continue;
+      const { u, v, size } = car,
+        { run } = car.userData;
+      if (size < 9 || u < 0 || v < 0 || u > innerWidth || v > innerHeight)
+        continue;
+      if (
+        occupied.some(
+          ([a, b, w, h]) => Math.abs(u - a) < w && Math.abs(v - b) < h,
+        )
+      )
+        continue;
+      occupied.push([u, v, size + 2, size + 2]);
+      showBadge(run, u, v, size);
     }
-  const spacing = filter
-    ? 26
-    : Math.min(45, Math.max(29, (span / innerWidth) * 385));
-  const visible = [];
-  for (const m of cars) {
-    const { run } = m.userData;
-    if (!showRoutes || !m.visible) continue;
-    const { u, v } = m;
-    if (span / innerWidth > 0.34 && !filter && run !== selected) continue;
-    if (u < 0 || v < 0 || u > innerWidth || v > innerHeight) continue;
-    visible.push({ u, v, run });
-  }
-  // Keep badges near their own train, giving the selected trip priority.
-  visible.sort(
-    (a, b) => Number(b.run === selected) - Number(a.run === selected),
-  );
-  for (const { u, v, run } of visible) {
-    const fits = ([dx, dy]) => {
-      const a = u + dx,
-        b = v + dy;
-      return (
-        a > 12 &&
-        b > 12 &&
-        a < innerWidth - 12 &&
-        b < innerHeight - 12 &&
-        !occupied.some(
-          ([x, y, w, h]) => Math.abs(x - a) < w && Math.abs(y - b) < h,
-        ) &&
-        !visible.some((t) => (t.u - a) ** 2 + (t.v - b) ** 2 < 15 ** 2)
-      );
-    };
-    const previous = preferred.get(run);
-    const offset = previous && fits(previous) ? previous : offsets.find(fits);
-    if (!offset && run !== selected) continue;
-    const [dx, dy] = offset || offsets[0];
-    if (offset) preferred.set(run, offset);
-    const a = u + dx,
-      b = v + dy;
-    occupied.push([a, b, spacing, spacing]);
-    showBadge(run, a, b, offset || offsets[0]);
   }
   for (const [run, tag] of badges) {
     if (tag.inView) {
@@ -881,7 +839,7 @@ $("#info").onclick = () => {
   selected = null;
   dirty = true;
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train for its destination and next stop. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -1040,7 +998,7 @@ map.onpointerup = (e) => {
     hit;
   for (let m of [...cars, ...pins])
     if (m.visible) {
-      let [a, b] = project(m.position),
+      let [a, b] = m.userData.run ? [m.u, m.v] : project(m.position),
         d = Math.hypot(e.clientX - a, e.clientY - b);
       if (d < best) {
         best = d;
@@ -1098,7 +1056,16 @@ function frame(ms) {
   const scale = Math.min(6, Math.max(1, (span / innerWidth) * 4));
   trackWidth.value = scale;
   updatePins(scale);
-  scaleVector.setScalar(scale);
+  const pixels = innerWidth / span;
+  // Maintain a readable minimum size at neighborhood zoom, then shrink
+  // the whole train as the user pulls back to the system overview.
+  const unit = Math.max(Math.min(38, pixels), Math.min(16, pixels * 3.2));
+  const glyph = Math.round(Math.min(24, unit * 0.72));
+  const depth = Math.cos(tilt),
+    rise = Math.sin(tilt);
+  const height = Math.min(unit, Math.max(6, unit * 0.55));
+  const roofOffset = rise * height * 0.51;
+
   let n = 0;
   for (const run of live ? snapshot.runs : byMinute[Math.floor(now / 60)]) {
     if (n >= capacity) break;
@@ -1116,9 +1083,18 @@ function frame(ms) {
     const car = (cars[n] ??= { position: new T.Vector3(), userData: {} });
     car.visible = true;
     car.u = px;
-    car.v = py;
+    car.v = py - roofOffset;
+    car.size = glyph;
     car.position.set(t.x, 0, t.z);
     car.userData.run = run;
+    const heading = t.angle - angle;
+    const along = Math.hypot(Math.sin(heading), depth * Math.cos(heading));
+    const across = Math.hypot(Math.cos(heading), depth * Math.sin(heading));
+    scaleVector.set(
+      unit / (pixels * Math.max(0.64, across)),
+      height / pixels,
+      unit / (pixels * Math.max(0.64, along)),
+    );
     matrix.makeRotationY(t.angle).scale(scaleVector).setPosition(car.position);
     for (const layer of carLayers) layer.setMatrixAt(n, matrix);
     carLayers[2].setColorAt(n, routeColors.get(t.route));
