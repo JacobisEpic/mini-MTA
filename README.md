@@ -1,6 +1,6 @@
 # MiniMTA
 
-An interactive model of the NYC Subway across Manhattan, Brooklyn, Queens and the Bronx. Choose a weekday, Saturday or Sunday replay from the clock. Opens at 8:12 AM New York time. All data is served locally. No account, runtime API, AI service or backend required.
+An interactive model of the NYC Subway across Manhattan, Brooklyn, Queens and the Bronx. Choose a weekday, Saturday or Sunday replay in Filters. Opens at 8:12 AM New York time. All data is served locally. No account, runtime API, AI service or backend required.
 
 ## Run
 
@@ -15,7 +15,7 @@ Open the local URL printed by Vite. Use npm test for data and interpolation chec
 
 ## Explore
 
-Tap the folded map to frame the entire system. Selecting a line frames its stations. Drag to pan. Pinch, scroll or use + and − to zoom. Right-drag or use the curved arrows to rotate. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for scheduled departures or a line in search to isolate a service. Zoom in to reveal overlapping badges. The tags button toggles train labels. Search with / and close with Escape. Switch to Underground to remove buildings. Pause or cycle through 1×, 5×, 15× and 60× playback.
+Manhattan opens upright. Open Filters to choose a line, toggle Underground or Train labels, or enable Landmarks and jump to a point of interest. In the same panel, tap the folded map to frame the entire system. Selecting a line frames its stations. Drag to pan. Pinch, scroll or use + and − to zoom. Right-drag or use the curved arrows to rotate. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for scheduled departures or a line in search to isolate a service. Zoom in to reveal overlapping badges. Search with / and close with Escape. Switch to Underground to remove buildings. Pause or cycle through 1×, 5×, 15× and 60× playback.
 
 ## Sources and update procedure
 

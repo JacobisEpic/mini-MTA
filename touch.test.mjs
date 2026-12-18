@@ -14,10 +14,11 @@ try {
   await p.goto(process.env.TEST_URL || "http://localhost:3000");
   await p.waitForSelector(".marker:visible");
   await p.tap("#play");
+  await p.tap("#filters");
   await p.tap("#info");
-  await p.tap("input");
-  await p.fill("input", "Coney Island");
-  for (const selector of ["input", "#day"])
+  await p.tap(".search input");
+  await p.fill(".search input", "Coney Island");
+  for (const selector of [".search input", "#day"])
     assert.equal(
       await p.locator(selector).evaluate((el) => getComputedStyle(el).fontSize),
       "16px",
@@ -25,7 +26,9 @@ try {
   await p.tap("#results button:first-child", { timeout: 8000 });
   await p.waitForSelector("article:has-text('Scheduled departures')");
   await p.tap("#close");
+  await p.tap("#filters");
   await p.tap("#minus");
+  await p.tap("#done");
   await p.waitForTimeout(900);
   const positions = () =>
     p
@@ -39,7 +42,7 @@ try {
   assert.deepEqual(await positions(), before);
   assert.equal(await p.evaluate(() => visualViewport.scale), 1);
   await p.screenshot({ path: "/tmp/tap.png" });
-  await p.tap("input");
+  await p.tap(".search input");
   await p.screenshot({ path: "/tmp/focus.png" });
 } finally {
   await b.close();

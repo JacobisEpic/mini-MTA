@@ -33,7 +33,6 @@ section {
 header,
 aside,
 .clock,
-.modes,
 article {
   position: absolute;
   display: flex;
@@ -91,8 +90,7 @@ svg {
   color: #1666ec;
 }
 .logo b,
-#play,
-.on {
+#play {
   color: white;
   background: #1769ed;
 }
@@ -127,37 +125,15 @@ kbd,
   padding: 4px 9px;
   border-radius: 8px;
 }
-#info {
-  height: auto;
-  width: 54px;
-}
-aside {
-  right: 24px;
-  bottom: 24px;
-  flex-direction: column;
-}
-aside button + button {
-  border-top: 1px solid #edf0f4;
-}
+
 #plus,
 #minus,
 #close {
   font-size: 24px;
 }
-.clock,
-.modes {
-  bottom: 24px;
+.clock {
   padding: 6px;
-  gap: 3px;
 }
-.modes {
-  left: 50%;
-  transform: translateX(-50%);
-}
-.modes button {
-  padding: 0 17px;
-}
-.on:hover,
 #play:hover {
   background: #0953c7;
 }
@@ -268,9 +244,7 @@ article button.row {
   outline: 3px solid #173354;
   z-index: 1;
 }
-#routes[aria-pressed="true"] {
-  color: #1769ed;
-}
+
 [hidden] {
   display: none !important;
 }
@@ -302,19 +276,9 @@ article button.row {
   kbd {
     display: none;
   }
-  #info {
-    min-width: 40px;
-    width: 40px;
-  }
-  aside {
-    right: 12px;
-    bottom: 88px;
-  }
-  .modes {
-    bottom: 12px;
-  }
+
   .clock {
-    bottom: 88px;
+    bottom: 12px;
     left: 12px;
     gap: 6px;
   }
@@ -324,11 +288,8 @@ article button.row {
   }
   section {
     width: min(305px, calc(100vw - 24px));
-    right: -47px;
+    right: 0;
     top: 50px;
-  }
-  .modes button {
-    padding: 0 10px;
   }
 }
 @media (max-width: 700px) {
@@ -360,42 +321,172 @@ section {
   opacity: 0.995;
 }
 
-#day {
-  display: block;
-  border: none;
-  background: white;
-  font:
-    700 16px "Manrope Variable",
-    sans-serif;
-  color: #51637b;
-  cursor: pointer;
-}
 #map {
   padding-top: 100px;
   text-align: center;
 }
-@media (max-height: 570px) {
-  aside {
-    flex-direction: row;
-    align-items: end;
-    bottom: 76px;
-    gap: 5px;
-  }
-  aside > div {
-    display: flex;
-  }
-  .clock {
-    bottom: 12px;
-  }
-  .modes {
-    bottom: 12px;
-    right: 12px;
-    left: auto;
-    transform: none;
-  }
-}
 @media (max-width: 850px) {
   body:has(#results:not([hidden])) article {
     visibility: hidden;
+  }
+}
+
+:root {
+  --gap: clamp(12px, 2vw, 24px);
+  --base: calc(var(--gap) + env(safe-area-inset-bottom));
+}
+.clock,
+#filters {
+  bottom: var(--base);
+  height: 58px;
+  z-index: 2;
+}
+.clock {
+  left: var(--gap);
+  gap: 11px;
+  padding-right: 17px;
+}
+#filters {
+  position: absolute;
+  right: var(--gap);
+  padding: 0 19px;
+  font-weight: 800;
+}
+#filters[aria-expanded="true"] {
+  background: #1769ed;
+  color: white;
+}
+#options {
+  position: absolute;
+  right: var(--gap);
+  bottom: calc(var(--base) + 68px);
+  display: block;
+  z-index: 4;
+  width: min(338px, 100vw - 2 * var(--gap));
+  max-height: calc(100dvh - var(--base) - 86px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 18px;
+}
+.heading,
+#options label,
+.viewTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#done {
+  font-size: 24px;
+  margin-right: -11px;
+}
+#options label {
+  gap: 8px;
+  min-height: 50px;
+  border-top: 1px solid #edf0f4;
+  font-size: 14px;
+  font-weight: 750;
+}
+#options input {
+  appearance: none;
+  flex: none;
+  cursor: pointer;
+  background: #dce3ed;
+  border-radius: 32px;
+  width: 44px;
+  height: 26px;
+  position: relative;
+  margin: 0;
+}
+#options input:checked {
+  background: #1769ed;
+}
+#options input:before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 100%;
+  background: white;
+  box-shadow: 0 1px 3px #17233544;
+}
+#options input:checked:before {
+  left: 21px;
+}
+#options input:focus-visible {
+  outline: 2px solid navy;
+  outline-offset: 2px;
+}
+#options select {
+  font:
+    600 16px "Manrope Variable",
+    sans-serif;
+  min-width: 0;
+  max-width: 60%;
+  margin-left: auto;
+  border: 0;
+  border-radius: 9px;
+  background: #eff4fb;
+  color: #193050;
+  padding: 6px;
+  cursor: pointer;
+}
+#options #visit {
+  max-width: 100%;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.viewTools {
+  background: #f4f7fb;
+  border-radius: 14px;
+  margin: 8px 0 2px;
+}
+.viewTools button {
+  min-width: 0;
+  flex: 1;
+}
+#info {
+  font-size: 13px;
+  color: #4a6078;
+  margin: auto;
+}
+#info svg {
+  width: 16px;
+}
+.landmark {
+  position: absolute;
+  pointer-events: none;
+  background: #132942;
+  color: white;
+  border-radius: 9px;
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 6px 10px;
+  box-shadow: 0 3px 8px #1236;
+  transform: translate(-50%, -100%);
+}
+.landmark:after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  height: 12px;
+  width: 2px;
+  background: #132942;
+}
+@media (max-width: 850px) {
+  #filters,
+  .clock {
+    height: 54px;
+  }
+  .clock button {
+    height: 42px;
+    min-width: 42px;
   }
 }

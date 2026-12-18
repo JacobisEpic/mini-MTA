@@ -8,6 +8,10 @@ export function city(scene, land, stations) {
   const cube = new T.BoxGeometry(),
     ball = new T.DodecahedronGeometry(0.5),
     batches = new Map();
+  const drum = new T.CylinderGeometry(0.5, 0.5, 1, 10),
+    cone = new T.ConeGeometry(0.5, 1, 10),
+    dome = new T.CylinderGeometry(0.23, 0.5, 1, 8);
+  const building = cube.clone();
   function block(x, y, z, w, h, l, color, geo = cube, angle = 0) {
     if (!batches.has(geo)) batches.set(geo, []);
     batches.get(geo).push([x, y, z, w, h, l, color, angle]);
@@ -65,7 +69,13 @@ export function city(scene, land, stations) {
     xs.sort((a, b) => a - b);
     for (let i = 0; i < xs.length; i += 2) {
       for (let x = Math.ceil(xs[i]); x < xs[i + 1]; x++) {
-        if (park(x, z)) continue;
+        if (
+          park(x, z) ||
+          Math.hypot(x, z) < 1.7 ||
+          Math.hypot(x - 5, z + 6) < 1.4 ||
+          Math.hypot(x - 1, z - 46) < 1.55
+        )
+          continue;
         if (x - xs[i] < 1 || xs[i + 1] - x < 1 || z < -116 || rand() < 0.12) {
           tree(x, z);
           continue;
@@ -75,12 +85,17 @@ export function city(scene, land, stations) {
           (z > -19 && z < 6 && Math.abs(x) < 8) || (z > 40 && z < 53 && x < 9);
         const h = 0.32 + rand() ** 2 * (tall ? 3.9 : 1.3);
         let c = colors[Math.floor(rand() * colors.length)];
-        block(x, h / 2, z, 0.88, h, 1.08, c);
+        block(x, h / 2, z, 0.88, h, 1.08, c, building);
+        if (h > 0.8 && h < 1.6 && rand() < 0.18) {
+          block(x, h + 0.09, z, 0.36, 0.2, 0.36, "#425875");
+          block(x, h + 0.33, z, 0.34, 0.38, 0.34, "#ad6746", drum);
+          block(x, h + 0.59, z, 0.47, 0.18, 0.47, "#4d6070", cone);
+        }
         if (h > 1.3) {
           block(x, h + 0.1, z, 0.6, 0.22, 0.77, c);
-          if (tall && rand() < 0.55)
+          if (tall && rand() < 0.32)
             for (let y = 0.38; y < h; y += 0.38)
-              block(x, y, z, 0.895, 0.12, 1.09, "#87a6b7");
+              block(x, y, z, 0.895, 0.12, 1.09, "#5b91a8");
         }
       }
     }
@@ -121,48 +136,100 @@ export function city(scene, land, stations) {
             h,
             1.92,
             colors[Math.floor(rand() * colors.length)],
+            building,
           );
         }
       }
     }
   }
-  function tower(x, z, h, c) {
-    for (let i = 0; i < 4; i++)
-      block(
-        x,
-        h * (0.31 + i * 0.1),
-        z,
-        1.6 - i * 0.32,
-        h * 0.62,
-        1.6 - i * 0.32,
-        c,
-      );
-    for (let j = 1; j < 6; j++)
-      for (let side of [-1, 1]) {
+  // Art Deco setbacks, fluted limestone and a lit mast.
+  const limestone = "#f6d9a5",
+    steel = "#698698",
+    silver = "#e0f5ff";
+  function facade(x, z, width, base, height, color, count) {
+    block(x, base + height / 2, z, width, height, width, color);
+    for (let j = 0; j < count; j++)
+      for (const side of [-1, 1]) {
+        const d = width * ((j + 0.5) / count - 0.5),
+          pane = (width * 0.51) / count;
         block(
-          x + side * 0.803,
-          h * 0.31,
-          z + (j - 3) * 0.27,
-          0.02,
-          h * 0.57,
-          0.102,
-          "#68879b",
+          x + d,
+          base + height / 2,
+          z + (side * width) / 2,
+          pane,
+          height * 0.94,
+          0.025,
+          steel,
         );
         block(
-          x + (j - 3) * 0.27,
-          h * 0.31,
-          z + side * 0.803,
-          0.102,
-          h * 0.57,
-          0.02,
-          "#68879b",
+          x + (side * width) / 2,
+          base + height / 2,
+          z + d,
+          0.025,
+          height * 0.94,
+          pane,
+          steel,
         );
       }
-    block(x, h, z, 0.17, h * 0.41, 0.17, "#f8f5eb");
   }
-  tower(0, 0, 11, "#ffe3a8");
-  tower(5, -6, 6.3, "#e9f7ff");
-  tower(1, 46, 10.5, "#86bad8");
+  facade(0, 0, 2.6, 0, 1.5, limestone, 9);
+  facade(0, 0, 2.1, 1.5, 1.3, limestone, 8);
+  facade(0, 0, 1.55, 2.8, 5.6, limestone, 6);
+  facade(0, 0, 1.19, 8.4, 0.94, limestone, 5);
+  for (let j = 0; j < 4; j++)
+    block(
+      0,
+      9.45 + j * 0.19,
+      0,
+      1.06 - j * 0.17,
+      0.2,
+      1.06 - j * 0.17,
+      j % 2 ? "#ffc34b" : silver,
+    );
+  block(0, 10.61, 0, 0.28, 1, 0.28, steel, drum);
+  block(0, 11.67, 0, 0.1, 1.38, 0.1, silver, drum);
+  block(0, 12.4, 0, 0.18, 0.18, 0.18, "#f85238", ball);
+  // Chrysler's nested, scalloped steel crown.
+  facade(5, -6, 2, 0, 1.6, silver, 7);
+  facade(5, -6, 1.58, 1.6, 4.22, silver, 6);
+  for (let j = 0; j < 6; j++) {
+    const w = 1.85 - j * 0.25;
+    block(5, 5.95 + j * 0.36, -6, w, 0.76, w, silver, dome, Math.PI / 8);
+    block(5, 5.92 + j * 0.36, -6, w * 0.95, 0.11, w * 0.95, steel, drum);
+  }
+  block(5, 8.5, -6, 0.28, 2, 0.28, silver, cone);
+  // One World Trade Center, a square base twisting into a smaller square roof.
+  const glass = new T.BufferGeometry(),
+    vertices = [];
+  const corner = (i, top) => {
+    const a = (i * Math.PI) / 2 + (top ? 0 : Math.PI / 4);
+    return [
+      Math.sin(a) * (top ? 1 : 1.65),
+      top ? 10 : 1.5,
+      Math.cos(a) * (top ? 1 : 1.65),
+    ];
+  };
+  for (let i = 0; i < 4; i++) {
+    const a = corner(i, false),
+      b = corner(i + 1, false),
+      c = corner(i, true),
+      d = corner(i + 1, true);
+    vertices.push(...a, ...b, ...d, ...a, ...d, ...c, 0, 10, 0, ...c, ...d);
+  }
+  glass.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  glass.computeVertexNormals();
+  block(1, 0.75, 46, 2.34, 1.5, 2.34, "#477ca1");
+  block(1, 0, 46, 1, 1, 1, "#58acce", glass);
+  block(1, 10.08, 46, 1.4, 0.16, 1.4, silver, cube, Math.PI / 4);
+  block(1, 11.36, 46, 0.105, 2.65, 0.105, steel, drum);
+  block(1, 12.7, 46, 0.17, 0.17, 0.17, "#ff7156", ball);
+  const landmarks = [
+    { name: "Empire State Building", x: 0, y: 12.4, z: 0, span: 16 },
+    { name: "Chrysler Building", x: 5, y: 9.5, z: -6, span: 14 },
+    { name: "One World Trade Center", x: 1, y: 12.7, z: 46, span: 16 },
+    { name: "Brooklyn Bridge", x: 18.4, y: 3.9, z: 46, span: 23 },
+    { name: "Central Park", x: -3.75, y: 1, z: -41.5, span: 32 },
+  ];
   // Brooklyn Bridge, compressed span
   const bridgeX = 12.4,
     bridgeZ = 46;
@@ -202,7 +269,7 @@ export function city(scene, land, stations) {
       0.075,
       rand() < 0.3 ? "#ebffff" : "#a4e4ee",
       cube,
-      0.89,
+      0,
     );
   for (let [geo, rows] of batches) {
     let mesh = new T.InstancedMesh(
@@ -210,6 +277,31 @@ export function city(scene, land, stations) {
       new T.MeshStandardMaterial({ flatShading: true }),
       rows.length,
     );
+    if (geo === building) {
+      // Generate windows on vertical faces, fading to solid colors at map scale.
+      mesh.material.onBeforeCompile = (shader) => {
+        shader.vertexShader =
+          "varying vec3 facadePosition;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\n facadePosition=mat3(instanceMatrix)*position;",
+          );
+        shader.fragmentShader =
+          "varying vec3 facadePosition;\n" +
+          shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `
+          #include <color_fragment>
+          vec2 grid=vec2(facadePosition.x+facadePosition.z,facadePosition.y)*vec2(4.2,3.8);
+          vec2 pixel=fwidth(grid);
+          vec2 cell=abs(fract(grid)-.5);
+          float wall=step(.00001,abs(dFdx(facadePosition.y))+abs(dFdy(facadePosition.y)));
+          float pane=(1.-smoothstep(.17,.28,cell.x))*(1.-smoothstep(.18,.34,cell.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.06,.18,.25),wall*pane*(1.-smoothstep(.22,.8,max(pixel.x,pixel.y)))*.79);
+        `,
+          );
+      };
+    }
     rows.forEach(([x, y, z, w, h, l, c, a], i) => {
       mesh.setMatrixAt(
         i,
@@ -223,5 +315,5 @@ export function city(scene, land, stations) {
     mesh.castShadow = mesh.receiveShadow = true;
     town.add(mesh);
   }
-  return { town, ground };
+  return { town, ground, landmarks };
 }

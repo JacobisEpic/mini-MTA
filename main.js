@@ -5,14 +5,12 @@ import {
   TrainFront,
   Search,
   Info,
-  Building2,
-  Layers,
+  SlidersHorizontal,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
   Map as MapIcon,
-  Tags,
   Scan,
 } from "lucide";
 import "@fontsource-variable/manrope";
@@ -25,25 +23,47 @@ const icons = () =>
       TrainFront,
       Search,
       Info,
-      Building2,
-      Layers,
+      SlidersHorizontal,
+
       Pause,
       Play,
       RotateCcw,
       RotateCw,
       Map: MapIcon,
-      Tags,
+
       Scan,
     },
   });
 icons();
 const $ = (s) => document.querySelector(s),
   map = $("#map");
+const options = $("#options");
+function filters(open) {
+  options.hidden = !open;
+  $("#filters").setAttribute("aria-expanded", String(open));
+  if (open) {
+    $("#results").hidden = true;
+    $(".search input").blur();
+  }
+}
+$("#filters").onclick = () => filters(options.hidden);
+$("#done").onclick = () => filters(false);
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (!options.hidden && !e.target.closest("#options,#filters")) {
+      filters(false);
+      if (map.contains(e.target)) e.stopPropagation();
+    }
+  },
+  true,
+);
 const daySelect = $("#day");
 const url = new URL(location.href);
 daySelect.value = url.searchParams.get("day") || "Weekday";
 if (!daySelect.value) daySelect.value = "Weekday";
 const day = daySelect.value;
+$("#replay").textContent = day + " replay";
 daySelect.onchange = () => {
   url.searchParams.set("day", daySelect.value);
   location.assign(url);
@@ -119,7 +139,7 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.035;
 scene.add(sun, new T.HemisphereLight(0xfffaff, 0xbad3fa, 1.77));
-const { town, ground } = city(scene, data.land, stations);
+const { town, ground, landmarks } = city(scene, data.land, stations);
 let dirty = true,
   span,
   angle,
@@ -132,10 +152,10 @@ let dirty = true,
   playing = true,
   speed = 1;
 const reset = () => {
-  span = innerWidth < 700 ? 57 : 94;
-  angle = 0.89;
+  span = innerWidth < 700 ? 43 : Math.max(65, (innerWidth / innerHeight) * 54);
+  angle = 0;
   x = 0;
-  z = -2;
+  z = -3;
   view();
 };
 function view() {
@@ -274,10 +294,47 @@ const project = (p) => {
   return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
 };
 let showRoutes = true;
-$("#routes").onclick = () => {
-  showRoutes = !showRoutes;
-  $("#routes").setAttribute("aria-pressed", String(showRoutes));
+$("#routes").onchange = (e) => {
+  showRoutes = e.target.checked;
   dirty = true;
+};
+const visit = $("#visit"),
+  places = $("#places");
+for (const [i, place] of landmarks.entries()) {
+  const el = document.createElement("div");
+  el.className = "landmark";
+  el.hidden = true;
+  el.textContent = place.name;
+  map.append(el);
+  place.el = el;
+  visit.add(new Option(place.name, i));
+}
+places.onchange = () => {
+  visit.hidden = !places.checked;
+  if (places.checked && underground) mode(false);
+  dirty = true;
+};
+visit.onchange = () => {
+  if (!visit.value) return;
+  const point = landmarks[Number(visit.value)];
+  $("#close").click();
+  mode(false);
+  angle = point.y > 5 ? 0.45 : 0;
+  const shift = point.y * 0.56;
+  x = point.x - Math.sin(angle) * shift;
+  z = point.z - Math.cos(angle) * shift;
+  span = Math.max(point.span, (point.span * innerWidth) / innerHeight);
+  view();
+  filters(false);
+  visit.value = "";
+};
+const lineSelect = $("#line");
+for (const r of [...lines.keys()].sort())
+  lineSelect.add(new Option(routeName(r), r));
+lineSelect.onchange = () => {
+  filters(false);
+  if (lineSelect.value) line(lineSelect.value);
+  else $("#close").click();
 };
 const offsets = [
   [0, -24],
@@ -290,6 +347,42 @@ const offsets = [
 const preferred = new WeakMap();
 function layout() {
   const occupied = [];
+  for (const { el, x, y, z, name } of landmarks) {
+    el.hidden = true;
+    if (!places.checked || underground) continue;
+    const [a, b] = project(new T.Vector3(x, y, z));
+    const half = name.length * 3.7 + 12;
+    if (
+      a < half ||
+      a > innerWidth - half ||
+      b < 102 ||
+      b > innerHeight - 64 ||
+      occupied.some(
+        ([u, v, w]) => Math.abs(u - a) < half + w && Math.abs(v - b + 28) < 36,
+      )
+    )
+      continue;
+    el.style.left = a + "px";
+    el.style.top = b - 13 + "px";
+    el.hidden = false;
+    occupied.push([a, b - 28, half + 12, 30]);
+  }
+  // Leave the spires clear of route badges, even with captions off.
+  if (!underground)
+    for (const { x, y, z } of landmarks) {
+      if (y < 5) continue;
+      const [a, top] = project(new T.Vector3(x, y, z));
+      const [, base] = project(new T.Vector3(x, 0, z));
+      occupied.push([
+        a,
+        (top + base) / 2,
+        11 + (innerWidth / span) * 0.92,
+        (base - top) / 2 + 10,
+      ]);
+    }
+  const spacing = filter
+    ? 26
+    : Math.min(45, Math.max(29, (span / innerWidth) * 385));
   const visible = [];
   for (const m of cars) {
     const { run, tag } = m.userData;
@@ -326,7 +419,7 @@ function layout() {
     if (offset) preferred.set(run, offset);
     const a = u + dx,
       b = v + dy;
-    occupied.push([a, b, 26, 26]);
+    occupied.push([a, b, spacing, spacing]);
     tag.hidden = false;
     tag.classList.toggle("picked", run === selected);
     tag.style.transform = "translate(" + a + "px," + b + "px)";
@@ -335,7 +428,7 @@ function layout() {
 }
 const panel = $("article"),
   detail = $("#detail"),
-  input = $("input"),
+  input = $(".search input"),
   results = $("#results");
 function show(html) {
   panel.hidden = false;
@@ -346,6 +439,7 @@ function show(html) {
 function apply(r = null) {
   dirty = true;
   filter = r;
+  lineSelect.value = r || "";
   selected = null;
   for (let m of tracks.children) {
     let { route, rs } = m.userData;
@@ -368,9 +462,9 @@ function fitNetwork(route) {
   const scale = underground ? 0.902 : 0.654;
   const mobile = innerWidth < 700;
   const top = route && mobile ? innerHeight * 0.41 : 85,
-    bottom = mobile ? 150 : 90;
+    bottom = 90;
   const left = route && !mobile ? 338 : 18,
-    right = 65;
+    right = 18;
   span = Math.max(
     32,
     1.1 *
@@ -385,6 +479,7 @@ function fitNetwork(route) {
   view();
 }
 $("#network").onclick = () => {
+  filters(false);
   $("#close").click();
   fitNetwork();
 };
@@ -528,6 +623,7 @@ $("#close").onclick = () => {
 };
 window.onkeydown = (e) => {
   if (e.key === "Escape") {
+    filters(false);
     input.blur();
     results.hidden = true;
     $("#close").click();
@@ -540,9 +636,10 @@ window.onkeydown = (e) => {
     results.querySelector("button")?.click();
 };
 $("#info").onclick = () => {
+  filters(false);
   apply();
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use the tags button to hide them.</p><p>MTA schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>MTA schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -553,13 +650,15 @@ function mode(u) {
     m.material.color.set(u ? "#243954" : "#ffefd0"),
   );
   renderer.setClearColor(u ? "#10233a" : "#77cede");
-  $("#surface").classList.toggle("on", !u);
-  $("#under").classList.toggle("on", u);
+  $("#under").checked = u;
+  if (u) {
+    places.checked = false;
+    visit.hidden = true;
+  }
   view();
 }
 mode(false);
-$("#surface").onclick = () => mode(false);
-$("#under").onclick = () => mode(true);
+$("#under").onchange = (e) => mode(e.target.checked);
 $("#play").onclick = () => {
   dirty = true;
   playing = !playing;
@@ -570,6 +669,8 @@ $("#play").onclick = () => {
 $("#speed").onclick = () => {
   speed = { 1: 5, 5: 15, 15: 60, 60: 1 }[speed];
   $("#speed").textContent = speed + "×";
+  $("#replay").textContent =
+    day + " replay" + (speed > 1 ? " · " + speed + "×" : "");
 };
 function zoom(f) {
   span = Math.max(10, Math.min(1600, span * f));
@@ -586,6 +687,7 @@ $("#right").onclick = () => {
   view();
 };
 $("#reset").onclick = () => {
+  filters(false);
   reset();
   $("#close").click();
 };
@@ -639,7 +741,7 @@ map.onpointercancel = map.onlostpointercapture = (e) =>
   pointers.delete(e.pointerId);
 window.addEventListener("blur", () => pointers.clear());
 map.onpointerup = (e) => {
-  pointers.delete(e.pointerId);
+  if (!pointers.delete(e.pointerId)) return;
   if (dragging || e.target.closest(".marker")) return;
   let best = 18,
     hit;

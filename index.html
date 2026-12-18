@@ -21,55 +21,69 @@
         /><kbd>/</kbd>
         <section hidden id="results"></section>
       </div>
-      <button class="card" id="info" title="About MiniMTA">
-        <i data-lucide="info"></i>
-      </button>
     </header>
-    <div class="card modes">
-      <button id="surface" class="on">
-        <i data-lucide="building-2"></i>Surface</button
-      ><button id="under"><i data-lucide="layers"></i>Underground</button>
-    </div>
     <div class="card clock">
       <button id="play" title="Pause or resume">
         <i data-lucide="pause"></i>
       </button>
       <div>
-        <strong id="time"></strong
-        ><select id="day" aria-label="Schedule replay">
-          <option value="Weekday">Weekday replay</option>
-          <option value="Saturday">Saturday replay</option>
-          <option value="Sunday">Sunday replay</option>
-        </select>
+        <strong id="time"></strong><small id="replay">Schedule replay</small>
       </div>
-      <button id="speed">1×</button>
     </div>
-    <aside>
-      <button class="card" id="network" title="Show entire subway network">
-        <i data-lucide="map"></i>
-      </button>
-      <button
-        class="card"
-        id="routes"
-        title="Toggle train labels"
-        aria-pressed="true"
-      >
-        <i data-lucide="tags"></i>
-      </button>
-      <button class="card" id="reset" title="Reset view">
-        <i data-lucide="scan"></i>
-      </button>
-      <div class="card">
-        <button id="plus" title="Zoom in">+</button
-        ><button id="minus" title="Zoom out">−</button>
+    <button
+      class="card"
+      id="filters"
+      aria-controls="options"
+      aria-expanded="false"
+    >
+      <i data-lucide="sliders-horizontal"></i>Filters
+    </button>
+    <aside class="card" id="options" hidden aria-label="Map filters">
+      <div class="heading">
+        <h2>Filters</h2>
+        <button id="done" title="Close filters">×</button>
       </div>
-      <div class="card">
+      <label
+        >Subway line<select id="line">
+          <option value="">All lines</option>
+        </select></label
+      >
+      <label
+        >Underground<input type="checkbox" id="under" role="switch"
+      /></label>
+      <label
+        >Train labels<input type="checkbox" id="routes" role="switch" checked
+      /></label>
+      <label
+        >Landmarks<input type="checkbox" id="places" role="switch"
+      /></label>
+      <select hidden id="visit" aria-label="Visit a landmark">
+        <option value="">Visit a landmark…</option>
+      </select>
+      <label
+        >Replay<select id="day">
+          <option>Weekday</option>
+          <option>Saturday</option>
+          <option>Sunday</option></select
+        ><button id="speed" title="Change replay speed">1×</button></label
+      >
+      <div class="viewTools">
+        <button id="network" title="Entire subway network">
+          <i data-lucide="map"></i>
+        </button>
+        <button id="reset" title="Reset view">
+          <i data-lucide="scan"></i>
+        </button>
         <button id="left" title="Rotate left">
-          <i data-lucide="rotate-ccw"></i></button
-        ><button id="right" title="Rotate right">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+        <button id="right" title="Rotate right">
           <i data-lucide="rotate-cw"></i>
         </button>
+        <button id="minus" title="Zoom out">−</button
+        ><button id="plus" title="Zoom in">+</button>
       </div>
+      <button id="info"><i data-lucide="info"></i>About MiniMTA</button>
     </aside>
     <article class="card" hidden>
       <button id="close" title="Close">×</button>
