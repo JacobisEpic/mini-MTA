@@ -11,6 +11,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Map as MapIcon,
   Tags,
   Scan,
 } from "lucide";
@@ -30,6 +31,7 @@ const icons = () =>
       Play,
       RotateCcw,
       RotateCw,
+      Map: MapIcon,
       Tags,
       Scan,
     },
@@ -37,7 +39,32 @@ const icons = () =>
 icons();
 const $ = (s) => document.querySelector(s),
   map = $("#map");
-const data = await fetch("./mta.json").then((r) => r.json());
+const daySelect = $("#day");
+const url = new URL(location.href);
+daySelect.value = url.searchParams.get("day") || "Weekday";
+if (!daySelect.value) daySelect.value = "Weekday";
+const day = daySelect.value;
+daySelect.onchange = () => {
+  url.searchParams.set("day", daySelect.value);
+  location.assign(url);
+};
+async function loadNetwork() {
+  const response = await fetch("./" + day + ".json.gz");
+  if (!response.ok) throw Error(response.status);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const source = new Blob([bytes]);
+  return bytes[0] === 31
+    ? new Response(
+        source.stream().pipeThrough(new DecompressionStream("gzip")),
+      ).json()
+    : JSON.parse(await source.text());
+}
+const data = await loadNetwork().catch((err) => {
+  map.textContent =
+    "Could not load the subway schedule. Please refresh in a current browser.";
+  throw err;
+});
+
 const { stations, patterns, runs } = data,
   { locate, schedules } = engine(data);
 const palette = {
@@ -49,9 +76,16 @@ const palette = {
   NQRW: "#ffbd00",
   JZ: "#915334",
   L: "#8994a2",
+  G: "#619e2a",
   S: "#525b70",
 };
-const name = (r) => (r === "GS" ? "S" : r);
+const shuttles = {
+  GS: "42 St Shuttle",
+  FS: "Franklin Avenue Shuttle",
+  H: "Rockaway Park Shuttle",
+};
+const name = (r) => (shuttles[r] ? "S" : r);
+const routeName = (r) => shuttles[r] || r + " Line";
 const color = (r) =>
   Object.entries(palette).find(([k]) => k.includes(name(r)[0]))[1];
 const badge = (r) =>
@@ -61,7 +95,7 @@ const badge = (r) =>
   name(r) +
   "</span>";
 const scene = new T.Scene(),
-  cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+  cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 3000);
 const renderer = new T.WebGLRenderer({
   antialias: true,
   alpha: true,
@@ -85,7 +119,7 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.035;
 scene.add(sun, new T.HemisphereLight(0xfffaff, 0xbad3fa, 1.77));
-const { town, ground } = city(scene, data.land);
+const { town, ground } = city(scene, data.land, stations);
 let dirty = true,
   span,
   angle,
@@ -113,9 +147,9 @@ function view() {
     bottom: -h / 2,
   });
   cam.position.set(
-    x + 220 * Math.sin(angle),
-    underground ? 460 : 190,
-    z + 220 * Math.cos(angle),
+    x + 620 * Math.sin(angle),
+    underground ? 1296 : 535,
+    z + 620 * Math.cos(angle),
   );
   cam.lookAt(x, 0, z);
   cam.updateProjectionMatrix();
@@ -133,6 +167,7 @@ window.onresize = resize;
 const basic = (c) => new T.MeshBasicMaterial({ color: c });
 const tracks = new T.Group();
 scene.add(tracks);
+const trackWidth = { value: 1 };
 let lines = new Map();
 for (let [r, , path] of patterns) {
   if (!lines.has(r)) lines.set(r, new Map());
@@ -174,6 +209,16 @@ for (let [r, segs] of lines) {
       ),
     );
   }
+  // Thicken the track cross-section at city scale, preserving segment endpoints.
+  pipe.material.onBeforeCompile = (shader) => {
+    shader.uniforms.trackWidth = trackWidth;
+    shader.vertexShader =
+      "uniform float trackWidth;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n transformed.xz *= trackWidth;",
+      );
+  };
   pipe.userData.route = r;
   pipe.renderOrder = 2;
   pipe.material.depthTest = false;
@@ -224,18 +269,6 @@ function train() {
   cars.push(group);
   return group;
 }
-const labels = [];
-function label(title, a, y, b) {
-  const el = document.createElement("div");
-  el.className = "tag";
-  el.textContent = title;
-  map.append(el);
-  labels.push({ el, point: new T.Vector3(a, y, b) });
-}
-label("Empire State Building", 0, 13.5, 0);
-label("Central Park", -4, 0.8, -35);
-label("One World Trade Center", 1, 13, 46);
-label("Chrysler Building", 5, 7.7, -6);
 const project = (p) => {
   let v = p.clone().project(cam);
   return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
@@ -257,25 +290,13 @@ const offsets = [
 const preferred = new WeakMap();
 function layout() {
   const occupied = [];
-  for (const { el, point } of labels) {
-    const [u, v] = project(point);
-    el.hidden =
-      underground ||
-      occupied.some(
-        ([x, y]) => Math.abs(x - u) < 160 && Math.abs(y - v + 15) < 36,
-      );
-    if (!el.hidden) {
-      occupied.push([u, v - 15, 93, 29]);
-      el.style.left = u + "px";
-      el.style.top = v + "px";
-    }
-  }
   const visible = [];
   for (const m of cars) {
     const { run, tag } = m.userData;
     tag.hidden = true;
     if (!showRoutes || !m.visible) continue;
     const [u, v] = project(m.position);
+    if (span / innerWidth > 0.34 && !filter && run !== selected) continue;
     if (u < 0 || v < 0 || u > innerWidth || v > innerHeight) continue;
     visible.push({ u, v, run, tag });
   }
@@ -331,12 +352,53 @@ function apply(r = null) {
     m.visible = !r || route === r || rs?.includes(r);
   }
 }
+function fitNetwork(route) {
+  const points = Object.values(stations).filter(
+    (v) => !route || v[3].includes(route),
+  );
+  const bounds = (i) => {
+    const a = points.map((v) => v[i]);
+    return [Math.min(...a), Math.max(...a)];
+  };
+  const [west, east] = bounds(1),
+    [north, south] = bounds(2);
+  angle = 0;
+  x = (west + east) / 2;
+  z = (north + south) / 2;
+  const scale = underground ? 0.902 : 0.654;
+  const mobile = innerWidth < 700;
+  const top = route && mobile ? innerHeight * 0.41 : 85,
+    bottom = mobile ? 150 : 90;
+  const left = route && !mobile ? 338 : 18,
+    right = 65;
+  span = Math.max(
+    32,
+    1.1 *
+      innerWidth *
+      Math.max(
+        (east - west) / Math.max(160, innerWidth - left - right),
+        (scale * (south - north)) / Math.max(185, innerHeight - top - bottom),
+      ),
+  );
+  x -= ((left - right) * span) / innerWidth / 2;
+  z -= ((top - bottom) * span) / innerWidth / 2 / scale;
+  view();
+}
+$("#network").onclick = () => {
+  $("#close").click();
+  fitNetwork();
+};
 function line(r) {
+  fitNetwork(r);
   apply(r);
   show(
-    "<small>WEEKDAY SERVICE</small><h2>" +
+    "<small>" +
+      day.toUpperCase() +
+      " SERVICE</small><h2>" +
       badge(r) +
-      " Line</h2>" +
+      " " +
+      (shuttles[r] || "Line") +
+      "</h2>" +
       Object.entries(stations)
         .filter(([, v]) => v[3].includes(r))
         .sort((a, b) => a[1][2] - b[1][2])
@@ -350,7 +412,7 @@ function line(r) {
 function station(id, focus) {
   apply();
   let [n, a, b, rs] = stations[id];
-  if (focus || innerWidth < 700) {
+  if (focus || innerWidth < 700 || span > 150) {
     x = a;
     z = b;
     span = 35;
@@ -362,7 +424,7 @@ function station(id, focus) {
 function update() {
   if (typeof selected === "string") {
     let [n, , , rs] = stations[selected];
-    let upcoming = schedules[selected]
+    let upcoming = (schedules[selected] || [])
       .map((v) => ({ ...v, wait: (v.time - now + 86400) % 86400 }))
       .sort((a, b) => a.wait - b.wait);
     show(
@@ -421,13 +483,19 @@ function search() {
   results.innerHTML =
     [...lines.keys()]
       .sort()
-      .filter((r) => !q || name(r).toLowerCase().startsWith(q))
+      .filter(
+        (r) =>
+          !q ||
+          name(r).toLowerCase().startsWith(q) ||
+          routeName(r).toLowerCase().includes(q),
+      )
       .map(
         (r) =>
           '<button style="display:inline;padding:0;min-width:0" data-route="' +
           r +
           '">' +
           badge(r) +
+          (shuttles[r] || "") +
           "</button>",
       )
       .join("") +
@@ -471,7 +539,7 @@ window.onkeydown = (e) => {
 $("#info").onclick = () => {
   apply();
   show(
-    "<h2>MiniMTA</h2>Explore Manhattan by subway.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use the tags button to hide them.</p><p>MTA weekday schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use the tags button to hide them.</p><p>MTA schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -501,7 +569,7 @@ $("#speed").onclick = () => {
   $("#speed").textContent = speed + "×";
 };
 function zoom(f) {
-  span = Math.max(10, Math.min(420, span * f));
+  span = Math.max(10, Math.min(1600, span * f));
   view();
 }
 $("#plus").onclick = () => zoom(0.72);
@@ -609,12 +677,26 @@ function frame(ms) {
     if (selected && results.hidden && document.activeElement !== input)
       update();
   }
+  const scale = Math.min(6, Math.max(1, (span / innerWidth) * 4));
+  trackWidth.value = scale;
+  for (const m of tracks.children) {
+    if (m.userData.rs) m.scale.setScalar(scale);
+  }
   let n = 0;
   for (let run of runs) {
     let t = locate(run, now);
     if (!t || (filter && filter !== t.route)) continue;
+    const [px, py] = project(new T.Vector3(t.x, 0, t.z));
+    if (
+      px < -100 ||
+      py < -100 ||
+      px > innerWidth + 100 ||
+      py > innerHeight + 100
+    )
+      continue;
     let m = cars[n++] || train();
     m.visible = true;
+    m.scale.setScalar(scale);
     m.position.set(t.x, 0, t.z);
     m.rotation.y = t.angle;
     m.children[2].material.color.set(color(t.route));
@@ -625,7 +707,8 @@ function frame(ms) {
       tag.style.color = ["N", "Q", "R", "W", "L"].includes(t.route)
         ? "#142338"
         : "white";
-      tag.title = name(t.route) + " train to " + t.head;
+      tag.title =
+        (shuttles[t.route] || name(t.route) + " train") + " to " + t.head;
       tag.setAttribute("aria-label", tag.title);
       m.userData.run = run;
     }

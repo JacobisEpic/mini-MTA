@@ -9,9 +9,11 @@ export function engine({ patterns, runs }) {
   }
   for (const [p, ...times] of runs) {
     const [route, head, , stops] = patterns[p];
-    stops.forEach(([id], i) =>
-      (schedules[id] ??= []).push({ route, head, time: times[i * 2 + 1] }),
-    );
+    stops
+      .slice(0, -1)
+      .forEach(([id], i) =>
+        (schedules[id] ??= []).push({ route, head, time: times[i * 2 + 1] }),
+      );
   }
   function locate(run, now) {
     const [route, head, path, stops] = patterns[run[0]];

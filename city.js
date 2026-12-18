@@ -1,5 +1,5 @@
 import * as T from "three";
-export function city(scene, land) {
+export function city(scene, land, stations) {
   const town = new T.Group(),
     ground = new T.Group();
   scene.add(town, ground);
@@ -85,6 +85,47 @@ export function city(scene, land) {
       }
     }
   }
+  // Model outer neighborhoods at lower density, clustered along subway corridors.
+  const neighborhoods = new Set();
+  for (const [, x, z] of Object.values(stations)) {
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++)
+        neighborhoods.add(
+          Math.floor(x / 6) + i + "," + (Math.floor(z / 6) + j),
+        );
+  }
+  for (const ring of land.slice(1)) {
+    const ys = ring.map((p) => p[1]);
+    for (let z = Math.min(...ys) + 1.3; z < Math.max(...ys); z += 2.5) {
+      const xs = [];
+      for (let i = 1; i < ring.length; i++) {
+        const [a, b] = ring[i - 1],
+          [c, d] = ring[i];
+        if (b > z != d > z) xs.push(a + ((c - a) * (z - b)) / (d - b));
+      }
+      xs.sort((a, b) => a - b);
+      for (let i = 0; i < xs.length; i += 2) {
+        for (let x = xs[i] + 1.4; x < xs[i + 1] - 1.3; x += 2.25) {
+          if (!neighborhoods.has(Math.floor(x / 6) + "," + Math.floor(z / 6)))
+            continue;
+          if (rand() < 0.21) {
+            tree(x, z);
+            continue;
+          }
+          const h = 0.35 + rand() ** 2 * 1.5;
+          block(
+            x,
+            h / 2,
+            z,
+            1.65,
+            h,
+            1.92,
+            colors[Math.floor(rand() * colors.length)],
+          );
+        }
+      }
+    }
+  }
   function tower(x, z, h, c) {
     for (let i = 0; i < 4; i++)
       block(
@@ -144,7 +185,7 @@ export function city(scene, land) {
   }
   // Ferries and wakes
   for (let i = 0; i < 10; i++) {
-    const x = rand() < 0.5 ? -21 - rand() * 21 : 24 + rand() * 18,
+    const x = -21 - rand() * 12,
       z = rand() * 120 - 60;
     block(x, -0.55, z, 1, 0.38, 2.5, "white");
     block(x, -0.23, z, 0.78, 0.3, 1.55, i % 2 ? "#ff7541" : "#2577aa");
