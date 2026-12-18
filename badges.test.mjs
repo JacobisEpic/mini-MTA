@@ -12,7 +12,7 @@ try {
   });
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto(process.env.TEST_URL || "http://localhost:3000");
+  await p.goto(process.env.TEST_URL || "http://localhost:3000/?day=Weekday");
   await p.waitForSelector(".marker:visible");
   await p.tap("#play");
   const badge = p.locator(".marker:visible");

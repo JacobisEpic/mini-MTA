@@ -8,7 +8,7 @@ p.on("pageerror", console.log);
 p.on("console", (m) => {
   if (m.type() === "error") console.log(m.text());
 });
-await p.goto("http://localhost:5173");
+await p.goto("http://localhost:5173/?day=Weekday");
 await p.waitForTimeout(3000);
 await p.screenshot({ path: "/tmp/a.png" });
 await p.click("#play");

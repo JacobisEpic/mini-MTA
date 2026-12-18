@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node transit.test.js && node navigation.test.js",
+    "test": "node transit.test.js && node navigation.test.js && node realtime.test.js",
     "dev": "vite",
     "build": "vite build --base=./"
   },
@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
     "lucide": "^1.94.0",
+    "pbf": "^4.0.2",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "three": "^0.187.0",

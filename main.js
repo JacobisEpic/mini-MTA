@@ -1,3 +1,4 @@
+import { feeds, liveIndex, refresh, position, feedAge } from "./realtime.js";
 import {
   normalize,
   stationIndex,
@@ -66,16 +67,24 @@ document.addEventListener(
 );
 const daySelect = $("#day");
 const url = new URL(location.href);
-daySelect.value = url.searchParams.get("day") || "Weekday";
-if (!daySelect.value) daySelect.value = "Weekday";
+daySelect.value = url.searchParams.get("day") || "Live";
+if (!daySelect.value) daySelect.value = "Live";
 const day = daySelect.value;
-$("#replay").textContent = day + " replay";
+const live = day === "Live";
+const statusLabel = $("#replay");
+const newYork = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  hour: "numeric",
+  minute: "2-digit",
+});
+$("#speed").hidden = live;
+statusLabel.textContent = live ? "Connecting…" : day + " replay";
 daySelect.onchange = () => {
   url.searchParams.set("day", daySelect.value);
   location.assign(url);
 };
 async function loadNetwork() {
-  const response = await fetch("./" + day + ".json.gz");
+  const response = await fetch("./" + (live ? "Weekday" : day) + ".json.gz");
   if (!response.ok) throw Error(response.status);
   const bytes = new Uint8Array(await response.arrayBuffer());
   const source = new Blob([bytes]);
@@ -99,6 +108,54 @@ const { points: stations, departures: schedules } = groupStops(
 );
 const findStations = stationIndex(stations),
   lineDetails = lineIndex(patterns, runs);
+const liveFeeds = new Map();
+const buildSnapshot = live ? liveIndex(data, stations) : null;
+let snapshot = { runs: [], departures: new Map(), count: 0, updated: Infinity };
+let fetching = false,
+  attempted = false,
+  refreshTimer;
+function setLiveStatus() {
+  const label = !playing
+    ? "Paused snapshot"
+    : !attempted
+      ? "Connecting…"
+      : snapshot.count === 0
+        ? "Offline · Retrying"
+        : snapshot.count < feeds.length
+          ? "Partial · " + snapshot.count + "/7"
+          : "Live · MTA";
+  if (statusLabel.textContent !== label) statusLabel.textContent = label;
+  statusLabel.dataset.state = !playing
+    ? "paused"
+    : snapshot.count === feeds.length
+      ? "live"
+      : attempted
+        ? "partial"
+        : "pending";
+}
+function syncSnapshot() {
+  snapshot = buildSnapshot(liveFeeds, now, snapshot.runs);
+  if (selected?.key && !snapshot.runs.includes(selected)) selected.lost = true;
+  dirty = true;
+  tick = -1;
+  setLiveStatus();
+}
+async function poll() {
+  if (!live || fetching || !playing || document.hidden) return;
+  fetching = true;
+  clearTimeout(refreshTimer);
+  try {
+    await refresh(liveFeeds);
+    if (playing) {
+      attempted = true;
+      now = Date.now() / 1000;
+      syncSnapshot();
+    }
+  } finally {
+    fetching = false;
+    if (playing && !document.hidden) refreshTimer = setTimeout(poll, 30000);
+  }
+}
 const palette = {
   123: "#ed253a",
   456: "#009653",
@@ -160,7 +217,7 @@ let dirty = true,
   underground = false,
   filter = null,
   selected = null,
-  now = 8 * 3600 + 12 * 60,
+  now = live ? Date.now() / 1000 : 8 * 3600 + 12 * 60,
   playing = true,
   speed = 1;
 const reset = () => {
@@ -308,7 +365,10 @@ for (const run of runs) {
     to = Math.floor(run.at(-1) / 60);
   for (let i = from; i <= to; i++) byMinute[i % 1440].push(run);
 }
-const capacity = Math.max(...byMinute.map((list) => list.length));
+const capacity = Math.max(
+  live ? 1024 : 0,
+  ...byMinute.map((list) => list.length),
+);
 const carLayers = [
   [0.59, 0.45, 1.88, 0.23, "#132740"],
   [0.51, 0.33, 1.79, 0.34, "white"],
@@ -351,7 +411,7 @@ function showBadge(run, a, b, offset) {
   if (!tag) {
     tag = spareBadges.pop() || newBadge();
     badges.set(run, tag);
-    const [route, head] = patterns[run[0]];
+    const [route, head] = live ? [run.route, run.head] : patterns[run[0]];
     tag.run = run;
     tag.firstChild.textContent = name(route);
     tag.style.background = color(route);
@@ -620,7 +680,7 @@ function line(r) {
   fitNetwork(r);
   apply(r);
   const { head, ids, extra } = lineDetails.get(r);
-  show(`<small>${day.toUpperCase()} SERVICE</small><h2>${badge(r)} ${shuttles[r] || "Line"}</h2>
+  show(`<small>${live ? "TYPICAL" : day.toUpperCase()} SERVICE</small><h2>${badge(r)} ${shuttles[r] || "Line"}</h2>
  <p>Typical trip to ${head}</p>
  ${ids.map(stationRow).join("")}
  ${extra.length ? "<p>Other stops on this line</p>" + extra.map(stationRow).join("") : ""}`);
@@ -640,9 +700,17 @@ function station(id, focus) {
 function update() {
   if (typeof selected === "string") {
     let [n, , , rs] = stations[selected];
-    let upcoming = (schedules[selected] || [])
+    let upcoming = (
+      (live
+        ? snapshot.departures.get(stations[selected])
+        : schedules[selected]) || []
+    )
       .filter((v) => !filter || v.route === filter)
-      .map((v) => ({ ...v, wait: (v.time - now + 86400) % 86400 }))
+      .filter((v) => !live || (v.time >= now && now - v.observed <= 180))
+      .map((v) => ({
+        ...v,
+        wait: live ? v.time - now : (v.time - now + 86400) % 86400,
+      }))
       .sort((a, b) => a.wait - b.wait);
     show(
       "<small>STATION</small><h2>" +
@@ -658,11 +726,17 @@ function update() {
               "</button>",
           )
           .join("") +
-        "<p>Scheduled departures" +
+        (live
+          ? playing
+            ? "<p>MTA predictions"
+            : "<p>Paused predictions"
+          : "<p>Scheduled departures") +
         (filter ? " · " + routeName(filter) : "") +
         "</p>" +
         (!upcoming.length
-          ? "<small>No departures on this service</small>"
+          ? live
+            ? "<small>No current predictions for this stop.</small>"
+            : "<small>No departures on this service</small>"
           : "") +
         upcoming
           .slice(0, 5)
@@ -679,10 +753,24 @@ function update() {
           .join(""),
     );
   } else if (selected) {
-    let t = locate(selected, now);
+    let t = live
+      ? !selected.lost && position(selected, now)
+      : locate(selected, now);
     show(
       t
-        ? "<small>ESTIMATED POSITION</small><h2>" +
+        ? (live
+            ? "<small>" +
+              (!playing
+                ? "PAUSED"
+                : t.atStop
+                  ? "REPORTED STOP"
+                  : selected.mapped
+                    ? "ESTIMATED POSITION"
+                    : "APPROXIMATE STOP") +
+              " · " +
+              newYork.format(selected.observed * 1000) +
+              " ET</small><h2>"
+            : "<small>ESTIMATED POSITION</small><h2>") +
             badge(t.route) +
             " To " +
             t.head +
@@ -696,12 +784,17 @@ function update() {
             t.next +
             '">' +
             stations[t.next][0] +
-            " · " +
-            Math.ceil(t.eta / 60) +
-            ' min</button><button class="row" data-route="' +
+            (t.terminal
+              ? ""
+              : t.eta > 0
+                ? " · " + Math.ceil(t.eta / 60) + " min"
+                : " · Due") +
+            '</button><button class="row" data-route="' +
             t.route +
             '">View line →</button>'
-        : "Trip complete",
+        : live
+          ? "Train report expired or trip ended."
+          : "Trip complete",
     );
   }
 }
@@ -797,7 +890,7 @@ $("#info").onclick = () => {
   selected = null;
   dirty = true;
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>MTA schedule replay in New York time. Positions are estimated between stops. No live updates.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Use the arrows or right-drag to rotate. Tap a moving route badge for its destination and next stop. Zoom in to separate crowded badges. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -820,6 +913,16 @@ $("#under").onchange = (e) => mode(e.target.checked);
 $("#play").onclick = () => {
   dirty = true;
   playing = !playing;
+  if (live) {
+    clearTimeout(refreshTimer);
+    if (playing) {
+      now = Date.now() / 1000;
+      syncSnapshot();
+      poll();
+    }
+    setLiveStatus();
+    tick = -1;
+  }
   $("#play").innerHTML =
     '<i data-lucide="' + (playing ? "pause" : "play") + '"></i>';
   icons();
@@ -940,16 +1043,21 @@ function frame(ms) {
   }
   dirty = false;
   previousView = cameraState;
-  if (playing) now = (now + ((ms - last) * speed) / 1000) % 86400;
+  if (playing)
+    now = live
+      ? Date.now() / 1000
+      : (now + ((ms - last) * speed) / 1000) % 86400;
+  if (live && playing && now - snapshot.updated > feedAge) syncSnapshot();
   last = ms;
   if (tick !== Math.floor(now)) {
     tick = Math.floor(now);
     let hr = Math.floor(now / 3600);
-    $("#time").textContent =
-      (hr % 12 || 12) +
-      ":" +
-      String(Math.floor(now / 60) % 60).padStart(2, "0") +
-      (hr < 12 ? " AM" : " PM");
+    $("#time").textContent = live
+      ? newYork.format(now * 1000)
+      : (hr % 12 || 12) +
+        ":" +
+        String(Math.floor(now / 60) % 60).padStart(2, "0") +
+        (hr < 12 ? " AM" : " PM");
     if (selected && results.hidden && document.activeElement !== input)
       update();
   }
@@ -958,9 +1066,10 @@ function frame(ms) {
   updatePins(scale);
   scaleVector.setScalar(scale);
   let n = 0;
-  for (const run of byMinute[Math.floor(now / 60)]) {
-    if (filter && patterns[run[0]][0] !== filter) continue;
-    const t = locate(run, now);
+  for (const run of live ? snapshot.runs : byMinute[Math.floor(now / 60)]) {
+    if (n >= capacity) break;
+    if (filter && (live ? run.route : patterns[run[0]][0]) !== filter) continue;
+    const t = live ? position(run, now) : locate(run, now);
     if (!t) continue;
     const [px, py] = project(projectionScratch.set(t.x, 0, t.z));
     if (
@@ -992,3 +1101,11 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+if (live) {
+  document.addEventListener("visibilitychange", () => {
+    clearTimeout(refreshTimer);
+    if (!document.hidden && playing) poll();
+  });
+  poll();
+}

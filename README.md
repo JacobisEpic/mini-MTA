@@ -1,6 +1,6 @@
 # MiniMTA
 
-An interactive model of the NYC Subway across Manhattan, Brooklyn, Queens and the Bronx. Choose a weekday, Saturday or Sunday replay in Filters. Opens at 8:12 AM New York time. All data is served locally. No account, runtime API, AI service or backend required.
+An interactive model of the NYC Subway across Manhattan, Brooklyn, Queens and the Bronx. Opens in Live mode using direct HTTPS requests to the seven MTA NYC Subway GTFS-Realtime feeds. No proxy, account or API key is required. Choose a weekday, Saturday or Sunday replay in Filters → Data to use only the bundled schedules. Replay starts at 8:12 AM New York time.
 
 ## Run
 
@@ -15,7 +15,17 @@ Open the local URL printed by Vite. Use npm test for data and interpolation chec
 
 ## Explore
 
-Manhattan opens upright. Open Filters to choose a line, toggle Underground or Train labels, or enable Landmarks and jump to a point of interest. In the same panel, tap the folded map to frame the entire system. Selecting a line frames its stations. Drag to pan. Pinch, scroll or use + and − to zoom. Right-drag or use the curved arrows to rotate. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for scheduled departures or a line in search to isolate a service. Zoom in to reveal overlapping badges. Search with / and close with Escape. Switch to Underground to remove buildings. Pause or cycle through 1×, 5×, 15× and 60× playback.
+Manhattan opens upright. Open Filters to choose a line, toggle Underground or Train labels, or enable Landmarks and jump to a point of interest. In the same panel, tap the folded map to frame the entire system. Selecting a line frames its stations. Drag to pan. Pinch, scroll or use + and − to zoom. Right-drag or use the curved arrows to rotate. The four corners reset the camera and clear the line filter. Tap a train or its moving route badge for its destination and estimated next stop, a station dot for MTA predictions or replay departures or a line in search to isolate a service. Zoom in to reveal overlapping badges. Search with / and close with Escape. Switch to Underground to remove buildings. Pause Live to freeze the current snapshot and resume to fetch a fresh one. Playback speed controls are available for schedule replays.
+
+## Live data
+
+The clock shows New York time. Live · MTA means all seven feed headers are current. Partial shows how many feeds are current. Offline means none remain usable. The app retries every 30 seconds after a request cycle finishes and stops polling while paused or hidden. Each cycle transfers about 0.7 MB in the tested afternoon sample, varying with service. A failed feed can reuse its last response for up to 120 seconds from the feed timestamp. Vehicle reports expire after 180 seconds. The device clock must be accurate.
+
+[NYCT GTFS-Realtime](https://www.mta.info/developers) is decoded in the browser using pbf. The base endpoint is https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs and the other endpoints append -ace, -bdfm, -g, -jz, -l and -nqrw. No credentials are sent. MiniMTA is an independent visualization.
+
+realtime.js joins vehicle reports with trip updates by service date, route and trip ID. Only assigned vehicles with a fresh report and a matching stop are included. Stop times after the reported stop supply station predictions. A vehicle's next stops and destination determine which bundled weekday track shape to use. The static network represents regular service, so unusual routings can be incomplete. During a dwell the icon stays at the stop. Between stops the app estimates distance along a segment from predictions, using a scheduled travel duration when the prior departure is missing. Unmatched segments stay at the reported stop. Trains do not advance past the next predicted stop without another report. Live mode never fills gaps with replay trains. Station lists can omit unassigned or unmatched trips.
+
+Run node live.test.mjs with dist served at port 3000 to check two rounds of feed requests, station predictions and pause/resume in Chromium. The live smoke test needs internet access and all seven feeds available.
 
 ## Sources and update procedure
 
@@ -42,4 +52,4 @@ Selecting a line shows its most frequent scheduled stopping pattern and lists ot
 
 main.js uses an orthographic Three.js camera and draws the network over scenery for readability. Underground is a cutaway diagram with a steeper camera. Shared tracks, trains and station markers can overlap. Filter a line or zoom in to separate them. city.js uses seeded procedural scenery, instanced geometry and cached shadows. The renderer caps pixel density and skips unchanged paused frames. Only the selected day loads, under 750 KB compressed. Changing days resets the view and replay. Software WebGL may run slowly, especially at high resolutions.
 
-No live positions, alerts, delays, passenger counts or exact tunnel depths are provided. The replay assumes constant speed along each segment. Buildings, landmark proportions, vegetation, ferries and bridge geometry are illustrative. Use official MTA information for travel.
+The map does not show GPS locations, service alerts, passenger counts or exact tunnel depths. The replay assumes constant speed along each segment. Buildings, landmark proportions, vegetation, ferries and bridge geometry are illustrative. Use official MTA information for travel.

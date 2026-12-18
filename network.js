@@ -9,7 +9,7 @@ p.on("pageerror", console.log);
 p.on("console", (m) => {
   if (m.type() === "error") console.log(m.text());
 });
-await p.goto("http://localhost:3000");
+await p.goto("http://localhost:3000/?day=Weekday");
 await p.waitForSelector(".marker:visible");
 await p.click("#play");
 await p.screenshot({ path: "/tmp/new.png" });

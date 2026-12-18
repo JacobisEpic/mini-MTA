@@ -11,7 +11,7 @@ try {
     isMobile: true,
   });
   p.on("pageerror", console.error);
-  await p.goto(process.env.TEST_URL || "http://localhost:3000");
+  await p.goto(process.env.TEST_URL || "http://localhost:3000/?day=Weekday");
   await p.waitForSelector(".marker:visible");
   await p.tap("#play");
   await p.tap("#filters");
