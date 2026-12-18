@@ -1,5 +1,7 @@
 # MiniMTA
 
+**[Open MiniMTA Live](https://jacobisepic.github.io/mini-MTA/)**
+
 An interactive model of the NYC Subway across Manhattan, Brooklyn, Queens and the Bronx. Opens in Live mode using direct HTTPS requests to the seven MTA NYC Subway GTFS-Realtime feeds. No proxy, account or API key is required. Choose a weekday, Saturday or Sunday replay in Filters → Data to use only the bundled schedules. Replay starts at 8:12 AM New York time.
 
 ## Run
