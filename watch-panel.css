@@ -1,0 +1,142 @@
+#watchPanel {
+  position: absolute;
+  bottom: var(--base);
+  left: var(--left);
+  width: calc(100% - var(--left) - var(--right));
+  max-height: 48dvh;
+  z-index: 4;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 15px 14px;
+  font-size: 14px;
+  scroll-padding-top: 46px;
+}
+@media (min-width: 760px) {
+  #watchPanel {
+    width: 355px;
+    max-height: calc(100dvh - var(--base) - var(--top) - 75px);
+  }
+}
+.watchHeading,
+.watchTrain,
+.watchActions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.watchHeading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #1654aa;
+}
+#watchClose {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  font-size: 23px;
+  color: #182940;
+}
+#watchPanel h2 {
+  font-size: 19px;
+  line-height: 1.22;
+  margin: 0;
+  letter-spacing: -0.55px;
+}
+#watchState p {
+  color: #50637c;
+  margin: 5px 0 0;
+}
+#watchBadge .badge {
+  min-width: 36px;
+  height: 36px;
+  font-size: 18px;
+  margin: 0;
+}
+#watchBadge.watchDark .badge {
+  color: #142338;
+}
+#watchPosition {
+  margin-top: 3px;
+  color: #50637c;
+  font-size: 12px;
+}
+#watchStops {
+  list-style: none;
+  margin: 11px 0;
+  padding: 0;
+}
+#watchStops li {
+  display: flex;
+  position: relative;
+  gap: 8px;
+  padding: 4px 0 4px 21px;
+  align-items: center;
+  font-size: 13px;
+}
+#watchStops li::before {
+  position: absolute;
+  content: "";
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border: 2px solid var(--watch-line);
+  background: white;
+  border-radius: 50%;
+  z-index: 1;
+}
+#watchStops li:not(:last-child)::after {
+  position: absolute;
+  content: "";
+  left: 8px;
+  top: 50%;
+  width: 2px;
+  height: 100%;
+  background: var(--watch-line);
+}
+#watchStops b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#watchMeet,
+#watchLink {
+  width: 100%;
+  min-width: 0;
+  background: #eff4fb;
+  border: 0;
+  color: inherit;
+  min-height: 44px;
+  font: inherit;
+  font-size: 16px;
+  padding: 6px;
+  border-radius: 11px;
+}
+#watchMeet {
+  cursor: pointer;
+}
+#watchShare {
+  background: #1769ed;
+  color: white;
+  height: 44px;
+  font-weight: 800;
+  white-space: nowrap;
+  padding-inline: 15px;
+  flex-shrink: 0;
+}
+#watchShare:hover {
+  background: #0953c7;
+}
+#watchETA,
+#watchMessage {
+  margin-top: 7px;
+  color: #174987;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#watchLink {
+  margin-top: 6px;
+}

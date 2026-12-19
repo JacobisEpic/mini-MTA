@@ -13,14 +13,14 @@ export function directionLabel(id, dir) {
   return !label || label === "Last Stop" ? "Other trains" : label;
 }
 
-export function departureGroups(upcoming) {
+export function departureGroups(upcoming, limit = 3) {
   const groups = new Map();
   for (const train of upcoming) {
     const label = directionLabel(train.stationId, train.direction);
     if (!groups.has(label))
       groups.set(label, { label, direction: train.direction, trains: [] });
     const { trains } = groups.get(label);
-    if (trains.length < 3) trains.push(train);
+    if (trains.length < limit) trains.push(train);
   }
   return [...groups.values()].sort(
     (a, b) =>

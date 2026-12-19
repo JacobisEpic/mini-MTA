@@ -4,6 +4,46 @@
 
 An interactive model of the NYC Subway across Manhattan, Brooklyn, Queens and the Bronx. Opens in Live mode using direct HTTPS requests to the seven MTA NYC Subway GTFS-Realtime feeds. No proxy, account or API key is required. Choose a weekday, Saturday or Sunday replay in Filters → Data to use only the bundled schedules. Replay starts at 8:12 AM New York time.
 
+## Watch my train
+
+MiniMTA opens on Manhattan. In Live mode tap **Watch my train**, search for a station, choose a direction and tap the departure you want. **Show all departures** reveals trains beyond the first three per direction. You can also tap a train directly. Confirm the destination and time, then tap **This is my train**. The map follows that run and frames up to three upcoming stops. The list stays readable if the map has too little space for all labels. The optional meetup picker covers all listed downstream stations, including ones beyond that frame.
+
+**Share link** opens the system share sheet when available. Otherwise MiniMTA copies the link or displays it for manual selection. Recipients need a browser and an internet connection. The link is public to anyone who has it and may appear in browser history and hosting logs. It contains a train identity and optional station, never a phone location, account or feedback. Closing the watch returns to the map. Schedule replays do not produce live links.
+
+### Link and data contract
+
+Example fixture link for a local build
+
+`/?watch=141000_3..N01R&date=20261218&route=3&meet=123`
+
+The fixture is synthetic and will not resolve on the live network. Links preserve the app's hosting path. The opaque GTFS realtime trip ID and the MTA service date form the key. The route must also agree. Date never rolls forward with the phone clock. The optional meetup is a parent station ID. There is no server-side lookup, redirect or replacement by another train.
+
+Each fresh snapshot indexes assigned vehicles and trip updates. Its departures reference an exact run key. The run exposes the original ID, service date, route, platform direction, reported stop, vehicle and feed timestamps, and downstream stops with arrival times in epoch seconds or null. Duplicate descriptors and route conflicts cannot select a train. A missing ID or date cannot create a watch. A dropped run can recover on a later report with the same identity. Missing and stale states suppress the train and ETAs. **Trip ended** requires a fresh stopped vehicle at a matching pattern endpoint with arrival evidence and no later listed stop or future departure. The app remembers that observation only in the open view. A link opened later may simply show that the train is missing.
+
+The watch shows the age of the older of the feed and vehicle reports. It can draw a reported stop or an estimated position on a confirmed track leg. An unlocated train uses the reported station as a reference. This is not GPS. Diversions can cause a route trace to stop early. Downstream stops and ETAs can change as MTA reports arrive. If a meetup disappears from the list, the link keeps the original station and reports the loss of the ETA.
+
+Optional feedback counts stay in the current browser. Notes are only available for manual copying. [Private feedback scope](FEEDBACK.md) covers storage, deletion and the simplest option for a future cross-device study.
+
+### Review and test
+
+Use the production build locally. From the repo root run
+
+```sh
+npm ci
+npm test
+npm run build
+python3 -m http.server 3013 --bind 127.0.0.1 --directory dist
+```
+
+In a second terminal run
+
+```sh
+node watch.browser.mjs
+node watch.live.mjs
+```
+
+Both scripts use 390 × 844 touch Chromium. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The first uses generated GTFS-realtime protobuf responses, a controlled clock and a mock native share receiver. It checks the second of two uptown ③ trains at Times Square, meetup at 72 St, a separate browser context, ETA changes across midnight, staleness, loss, recovery, ID reuse on a new service day, ambiguity and terminal confirmation. The second is optional. It needs all seven feeds, at least two same-direction ③ trains at Times Square and two downstream stops. It pauses the map while selecting, resumes on watch, opens the address in a new browser context and waits for a newer real feed timestamp with the same key. Network or service conditions can change the result.
+
 ## Run
 
 Use Node 22.12+ or Node 24, npm and a WebGL 2 browser with DecompressionStream support.
@@ -25,14 +65,14 @@ The clock shows New York time. Live · MTA means all seven feed headers are curr
 
 [NYCT GTFS-Realtime](https://www.mta.info/developers) is decoded in the browser using pbf. The base endpoint is https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs and the other endpoints append -ace, -bdfm, -g, -jz, -l and -nqrw. No credentials are sent. MiniMTA is an independent visualization.
 
-realtime.js joins vehicle reports with trip updates by service date, route and trip ID. Only assigned vehicles with a fresh report and a matching stop are included. Stop times after the reported stop supply station predictions. A vehicle's next stops and destination determine which bundled weekday track shape to use. The static network represents regular service, so unusual routings can be incomplete. During a dwell the icon stays at the stop. Between stops the app estimates distance along a segment from predictions, using a scheduled travel duration when the prior departure is missing. Unmatched segments stay at the reported stop. Trains do not advance past the next predicted stop without another report. Live mode never fills gaps with replay trains. Station lists can omit unassigned or unmatched trips.
+realtime.js joins vehicle reports with trip updates by service date and trip ID, checking route agreement. Only assigned vehicles with a fresh report and a matching stop are included. Stop times after the reported stop supply station predictions. A vehicle's next stops and destination determine which bundled weekday track shape to use. The static network represents regular service, so unusual routings can be incomplete. During a dwell the icon stays at the stop. Between stops the app uses adjacent stops, a timed departure or recent platform observation, and a later arrival to estimate distance along the segment. Unmatched segments stay at the reported stop. Trains do not advance past the next predicted stop without another report. Live mode never fills gaps with replay trains. Station lists can omit unassigned or unmatched trips.
 
 Run node live.test.mjs with dist served at port 3000 to check two rounds of feed requests, station predictions and pause/resume in Chromium. The live smoke test needs internet access and all seven feeds available.
 
 ## Sources and update procedure
 
 - [MTA NYCT subway static GTFS](https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip) from the [MTA developer resources](https://www.mta.info/developers). The bundled calendar spans November 1, 2026 through May 15, 2027. Contains 8,349 weekday, 6,090 Saturday and 5,530 Sunday trips, 475 parent stop IDs and 28 weekday route IDs including express variants and three shuttles. Excludes the separate Staten Island Railway. Parent IDs can represent separate platforms in one transfer complex.
-- [MTA Subway Stations](https://data.ny.gov/d/39hk-dx4f) via NY Open Data. Platform suffixes select the north or south direction label. At 34 St–Hudson Yards, departing 7 trains use Queens because the station table lists Last Stop on the departure side. Each group shows up to three upcoming trains.
+- [MTA Subway Stations](https://data.ny.gov/d/39hk-dx4f) via NY Open Data. Platform suffixes select the north or south direction label. At 34 St–Hudson Yards, departing 7 trains use Queens because the station table lists Last Stop on the departure side. Each group initially shows up to three upcoming trains.
 - [NYC borough boundaries GeoJSON](https://github.com/dwillis/nyc-maps/blob/master/boroughs.geojson) via dwillis/nyc-maps. Includes four boroughs with subway service. This is a simplified historical shoreline.
 - Unofficial project. Check the [MTA data terms](https://www.mta.info/developers) before public distribution. Manrope via Fontsource and icons via Lucide.
 

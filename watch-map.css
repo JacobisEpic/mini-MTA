@@ -1,0 +1,107 @@
+.watchMap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgb(14 31 55 / 48%);
+}
+.watchTrack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px #11213a59);
+}
+.watchCar {
+  position: absolute;
+  top: -24px;
+  left: -15px;
+  width: 30px;
+  height: 48px;
+  background: white;
+  border-radius: 10px;
+  border: 2px solid #11243b;
+  box-shadow:
+    0 0 0 3px white,
+    0 4px 12px 5px #11243b66;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+.watchCar::before,
+.watchCar::after {
+  content: "";
+  position: absolute;
+  background: #233d53;
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  top: 3px;
+}
+.watchCar::after {
+  top: auto;
+  bottom: 3px;
+}
+.watchCar b {
+  background: var(--rail);
+  color: white;
+  font:
+    900 18px Arial,
+    sans-serif;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.watchCar.express b {
+  font-size: 14px;
+}
+.watchCar.lightRail b {
+  color: #142338;
+}
+.watchDot {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
+}
+.watchDot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  background: white;
+  border-radius: 50%;
+  border: 3px solid #182940;
+}
+.watchDot span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  height: 26px;
+  line-height: 26px;
+  white-space: nowrap;
+  max-width: min(48vw, 210px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: white;
+  border-radius: 9px;
+  box-shadow: 0 2px 6px #11243b40;
+  color: #182940;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 850;
+}
+.watchDot.meet::before {
+  border-color: white;
+  background: #1769ed;
+  box-shadow: 0 0 0 3px #1769ed;
+}
+.watchDot.meet span {
+  background: #1769ed;
+  color: white;
+}

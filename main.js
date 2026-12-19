@@ -1,3 +1,6 @@
+import { watchView } from "./watching.js";
+import { watchURL, parseWatch } from "./watch-link.js";
+import { directionLabel } from "./departures.js";
 import { departureGroups } from "./departures.js";
 import { startGesture, limitTilt, limitSpan, offset } from "./gestures.js";
 import { feeds, liveIndex, refresh, position, feedAge } from "./realtime.js";
@@ -23,6 +26,7 @@ import {
 } from "lucide";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./picker.css";
 import { city } from "./city";
 import { engine } from "./transit";
 const icons = () =>
@@ -77,7 +81,12 @@ document.addEventListener(
 );
 const daySelect = $("#day");
 const url = new URL(location.href);
-daySelect.value = url.searchParams.get("day") || "Live";
+const initialWatch = parseWatch(url.href);
+let expanded = false,
+  watching = null,
+  boarding = null,
+  picking = false;
+daySelect.value = initialWatch ? "Live" : url.searchParams.get("day") || "Live";
 if (!daySelect.value) daySelect.value = "Live";
 const day = daySelect.value;
 const live = day === "Live";
@@ -90,6 +99,7 @@ const newYork = new Intl.DateTimeFormat("en-US", {
 $("#speed").hidden = live;
 statusLabel.textContent = live ? "Connecting…" : day + " replay";
 daySelect.onchange = () => {
+  const url = new URL(location.href);
   url.searchParams.set("day", daySelect.value);
   location.assign(url);
 };
@@ -415,6 +425,7 @@ function newBadge() {
   tag.append(document.createElement("span"));
   tag.onclick = (e) => {
     if (e.detail && dragging) return;
+    boarding = null;
     selected = tag.run;
     dirty = true;
     update();
@@ -668,6 +679,20 @@ function station(id, focus) {
     view();
   }
   selected = id;
+  expanded = false;
+  boarding = null;
+  picking = false;
+  if (live && focus && innerWidth < 700) {
+    const [dx, dz] = offset(
+      0,
+      -innerHeight * 0.21,
+      { angle, tilt, span },
+      innerWidth,
+    );
+    x += dx;
+    z += dz;
+    view();
+  }
   update();
 }
 function update() {
@@ -704,50 +729,80 @@ function update() {
               `<button class="stationRoute" aria-label="${routeName(r)}" data-route="${r}">${badge(r)}</button>`,
           )
           .join("");
-    const groups = departureGroups(upcoming)
+    const directions = departureGroups(upcoming, live ? Infinity : 3);
+    const hasMore = directions.some((d) => d.trains.length > 3);
+    const groups = directions
       .map(({ label, trains }) => {
         const arrow = label.startsWith("Uptown")
           ? "↑ "
           : label === "Downtown"
             ? "↓ "
             : "";
-        const rows = trains
-          .map(
-            (v) =>
-              `<li>${badge(v.route)}<span>${v.head}</span><b>${v.wait < 60 ? "Due" : Math.ceil(v.wait / 60) + " min"}</b></li>`,
-          )
+        const rows = (expanded ? trains : trains.slice(0, 3))
+          .map((v) => {
+            const content = `${badge(v.route)}<span>${v.head}</span><b>${v.wait < 60 ? "Due" : Math.ceil(v.wait / 60) + " min"}</b>`;
+            return live
+              ? `<li><button class="arrivalTrain" data-key="${v.key}" data-stop="${v.stationId}" data-time="${v.time}">${content}</button></li>`
+              : `<li>${content}</li>`;
+          })
           .join("");
         return `<div class="directionGroup"><h3>${arrow}${label}</h3><ul>${rows}</ul></div>`;
       })
       .join("");
     show(`<div class="departures"><small>${heading}${filter ? " · " + routeName(filter) : ""}</small><h2>${n}</h2>
       <div class="stationServices" role="group" aria-label="Station lines">${services}</div>
-      <div class="arrivalRows"></div></div>`);
+      <div class="arrivalRows"></div>
+      ${hasMore ? `<button id="moreTrains" aria-expanded="${expanded}">${expanded ? "Show fewer trains" : "Show all departures"}</button>` : ""}</div>`);
     // A countdown tick must not detach a platform button during a tap.
     if (lastRows !== groups) {
       detail.querySelector(".arrivalRows").innerHTML =
         groups || "<p>No upcoming trains to show.</p>";
       lastRows = groups;
     }
+  } else if (selected && live) {
+    const t = !selected.lost && position(selected, now);
+    const back = boarding
+      ? `<button class="returnStation" data-id="${boarding.id}">← ${stations[boarding.id][0]} departures</button>`
+      : "";
+    if (!t) {
+      show(
+        "<h2>Train update unavailable</h2>We can’t confirm this run right now." +
+          back,
+      );
+      return;
+    }
+    const direction = directionLabel(selected.reported, selected.direction);
+    const next = selected.upcoming[0];
+    const board =
+      boarding && selected.upcoming.find((s) => s.id === boarding.id);
+    const time =
+      board?.time ||
+      (boarding && selected.reported === boarding.id ? boarding.time : null);
+    const wait =
+      t.eta === null
+        ? "No ETA"
+        : t.eta > 60
+          ? Math.ceil(t.eta / 60) + " min"
+          : "Due";
+    const where = t.atStop
+      ? "At " + stations[t.atStop][0]
+      : selected.mapped
+        ? "Estimated position"
+        : "Position unavailable";
+    show(`<div class="trainPreview">
+      <small>${playing ? "MTA update" : "Paused"} · ${newYork.format(selected.observed * 1000)} ET</small>
+      <h2>${badge(t.route)} To ${t.head}</h2>
+      ${boarding ? `<p class="boarding">${stations[boarding.id][0]} · <b>${time ? newYork.format(time * 1000) + " ET" : "No ETA"}</b></p>` : ""}
+      <p>${direction === "Other trains" ? "" : direction + " · "}${where}</p>
+      ${next ? `<p>Next · <b>${stations[next.id][0]}</b> · ${wait}</p>` : ""}
+      ${t.terminal ? "At terminal" : '<button id="myTrain">This is my train</button>'}
+      ${back || `<button class="returnStation" data-route="${t.route}">View line →</button>`}
+    </div>`);
   } else if (selected) {
-    let t = live
-      ? !selected.lost && position(selected, now)
-      : locate(selected, now);
+    const t = locate(selected, now);
     show(
       t
-        ? (live
-            ? "<small>" +
-              (!playing
-                ? "PAUSED"
-                : t.atStop
-                  ? "REPORTED STOP"
-                  : selected.mapped
-                    ? "ESTIMATED POSITION"
-                    : "APPROXIMATE STOP") +
-              " · " +
-              newYork.format(selected.observed * 1000) +
-              " ET</small><h2>"
-            : "<small>ESTIMATED POSITION</small><h2>") +
+        ? "<small>ESTIMATED POSITION</small><h2>" +
             badge(t.route) +
             " To " +
             t.head +
@@ -769,9 +824,7 @@ function update() {
             '</button><button class="row" data-route="' +
             t.route +
             '">View line →</button>'
-        : live
-          ? "Train report expired or trip ended."
-          : "Trip complete",
+        : "Trip complete",
     );
   }
 }
@@ -812,15 +865,52 @@ function search() {
       ),
     )
     .join("");
-  results.innerHTML = services + stops + placesFound || "No matches";
+  results.innerHTML = picking
+    ? '<p class="pickerHint">Choose your station, then tap a departure.</p>' +
+      (stops || "No stations found")
+    : services + stops + placesFound || "No matches";
 }
+$("#watchStart").hidden = !live;
+$("#watchStart").onclick = () => {
+  picking = true;
+  input.value = "";
+  input.focus();
+};
 input.onfocus = input.oninput = search;
 input.onclick = () => {
   if (results.hidden) search();
 };
 document.onclick = (e) => {
   let b = e.target.closest("button");
-  if (!e.target.closest(".search")) results.hidden = true;
+  if (!e.target.closest(".search,#watchStart")) {
+    results.hidden = true;
+    picking = false;
+  }
+  if (b?.id === "moreTrains") {
+    expanded = !expanded;
+    update();
+    panel.scrollTop = 0;
+    return;
+  }
+  if (b?.dataset.key) {
+    const run = snapshot.byKey.get(b.dataset.key);
+    if (!run || !position(run, now)) {
+      update();
+      return;
+    }
+    boarding = { id: b.dataset.stop, time: Number(b.dataset.time) };
+    selected = run;
+    dirty = true;
+    update();
+    return;
+  }
+  if (b?.id === "myTrain" && selected?.key) {
+    const { id, date, route } = selected;
+    const target = { id, date, route, meet: "" };
+    history.pushState({ fromMap: true }, "", watchURL(location.href, target));
+    openWatch(target);
+    return;
+  }
   if (b?.dataset.place !== undefined) {
     input.blur();
     results.hidden = true;
@@ -848,6 +938,11 @@ $("#close").onclick = () => {
 };
 
 window.onkeydown = (e) => {
+  if (watching) {
+    if (e.key === "Escape" && !e.target.matches("textarea,select,input"))
+      closeWatch();
+    return;
+  }
   if (e.key === "Escape") {
     if (!options.hidden) {
       filters(false);
@@ -856,6 +951,7 @@ window.onkeydown = (e) => {
     }
     if (!results.hidden) {
       input.blur();
+      picking = false;
       results.hidden = true;
       return;
     }
@@ -879,7 +975,7 @@ $("#info").onclick = () => {
   selected = null;
   dirty = true;
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train for its destination and next stop. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train or choose a live station departure. Select This is my train to follow it and share a link. No phone location is used. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -1048,10 +1144,94 @@ map.onpointerup = (e) => {
   if (hit?.userData.id) station(hit.userData.id);
   else if (hit) {
     dirty = true;
+    boarding = null;
     selected = hit.userData.run;
     update();
   } else $("#close").click();
 };
+let lastHighlight, previousWatchCamera;
+function highlightStation() {
+  const stationId = typeof selected === "string" ? selected : null;
+  if (lastHighlight === stationId) return;
+  lastHighlight = stationId;
+  const routes = stations[stationId]?.[3];
+  for (const pipe of tracks.children) {
+    const route = pipe.userData.route;
+    const muted = routes && !routes.includes(route);
+    pipe.material.color.copy(routeColors.get(route));
+    if (muted) pipe.material.color.lerp(new T.Color("#bbcad3"), 0.85);
+    pipe.renderOrder = muted ? 1 : 2;
+  }
+}
+function framePoints(points) {
+  const xs = points.map((p) => p[0]),
+    zs = points.map((p) => p[1]);
+  const west = Math.min(...xs),
+    east = Math.max(...xs),
+    north = Math.min(...zs),
+    south = Math.max(...zs);
+  angle = 0;
+  tilt = defaultTilt();
+  const desktop = innerWidth >= 760,
+    left = desktop ? 390 : 0,
+    top = 78,
+    bottom = desktop ? 0 : innerHeight * 0.51;
+  const scale = Math.cos(tilt);
+  span = Math.max(
+    14,
+    innerWidth *
+      Math.max(
+        (east - west) / Math.max(100, innerWidth - left - 120),
+        (scale * (south - north)) /
+          Math.max(70, innerHeight - top - bottom - 90),
+      ),
+  );
+  x = (west + east) / 2 - (left * span) / innerWidth / 2;
+  z = (north + south) / 2 + ((bottom - top) * span) / innerWidth / scale / 2;
+  view();
+}
+function closeWatch() {
+  if (history.state?.fromMap) history.back();
+  else {
+    history.replaceState(null, "", location.pathname);
+    openWatch(null);
+  }
+}
+function openWatch(target) {
+  watching?.destroy();
+  watching = null;
+  filters(false);
+  clearPointers();
+  clearLine();
+  results.hidden = true;
+  document.body.classList.toggle("watching", !!target);
+  map.inert = !!target;
+  for (const layer of [...carLayers, ...pinLayers]) layer.visible = !target;
+  if (!target) {
+    reset();
+    return;
+  }
+  if (
+    !target.invalid &&
+    (!lines.has(target.route) ||
+      (target.meet && !Object.hasOwn(stations, target.meet)))
+  )
+    target = { invalid: true };
+  if (!playing) $("#play").click();
+  trackWidth.value = 1;
+  watching = watchView(target, {
+    map,
+    stations,
+    project,
+    color,
+    name,
+    badge,
+    framePoints,
+    onClose: closeWatch,
+  });
+  tick = -1;
+}
+window.onpopstate = () => openWatch(parseWatch(location.href));
 let last = performance.now(),
   tick = -1,
   previousView = "";
@@ -1068,7 +1248,11 @@ function frame(ms) {
     filter,
     underground,
   ].join();
-  if (cameraState === previousView && (!playing || ms - last < 32) && !dirty) {
+  if (
+    cameraState === previousView &&
+    (!playing || ms - last < 32 || (live && now === Date.now() / 1000)) &&
+    !dirty
+  ) {
     if (!playing) last = ms;
     requestAnimationFrame(frame);
     return;
@@ -1081,7 +1265,8 @@ function frame(ms) {
       : (now + ((ms - last) * speed) / 1000) % 86400;
   if (live && playing && now - snapshot.updated > feedAge) syncSnapshot();
   last = ms;
-  if (tick !== Math.floor(now)) {
+  const nextTick = tick !== Math.floor(now);
+  if (nextTick) {
     tick = Math.floor(now);
     let hr = Math.floor(now / 3600);
     $("#time").textContent = live
@@ -1097,6 +1282,16 @@ function frame(ms) {
       document.activeElement !== input
     )
       update();
+  }
+  highlightStation();
+  if (watching) {
+    if (nextTick || cameraState !== previousWatchCamera) {
+      watching.update(snapshot, now, attempted);
+      previousWatchCamera = cameraState;
+      renderer.render(scene, cam);
+    }
+    requestAnimationFrame(frame);
+    return;
   }
   const scale = Math.min(6, Math.max(1, (span / innerWidth) * 4));
   trackWidth.value = scale;
@@ -1179,6 +1374,7 @@ function frame(ms) {
   renderer.render(scene, cam);
   requestAnimationFrame(frame);
 }
+if (initialWatch) openWatch(initialWatch);
 requestAnimationFrame(frame);
 
 if (live) {

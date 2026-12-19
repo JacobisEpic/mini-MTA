@@ -52,7 +52,55 @@ export function decode(bytes) {
 
 export const feedAge = 120;
 const vehicleAge = 180;
-const tripKey = (t) => [t.date, t.route, t.id].join("/");
+// The GTFS start_date is the service date, even after midnight. Route is a
+// consistency check, never a fallback identity. Keep the key HTML-safe for
+// departure buttons and retain the raw ID separately for URLSearchParams.
+function tripKey({ date, id }) {
+  if (
+    typeof id !== "string" ||
+    !id.trim() ||
+    typeof date !== "string" ||
+    !/^\d{8}$/.test(date)
+  )
+    return;
+  const day = new Date(
+    date.slice(0, 4) + "-" + date.slice(4, 6) + "-" + date.slice(6),
+  );
+  if (
+    !Number.isFinite(day.valueOf()) ||
+    day.toISOString().slice(0, 10).replaceAll("-", "") !== date
+  )
+    return;
+  return date + "." + encodeURIComponent(id).replaceAll("'", "%27");
+}
+
+// A repeated identity cannot be resolved by picking the first feed entity.
+function unique(records, ambiguous) {
+  const index = new Map();
+  for (const record of records) {
+    const key = tripKey(record);
+    if (!key) continue;
+    if (index.has(key)) ambiguous.add(key);
+    index.set(key, record);
+  }
+  return index;
+}
+
+export function resolveWatch(snapshot, target, now) {
+  const key = tripKey(target);
+  if (!key || !target.route) return { status: "missing" };
+  if (snapshot.ambiguous?.has(key)) return { status: "ambiguous" };
+  const run = snapshot.byKey?.get(key);
+  if (!run)
+    return {
+      status: snapshot.stale?.has(key) || !snapshot.count ? "stale" : "missing",
+    };
+  if (run.route !== target.route) return { status: "ambiguous" };
+  if (!fresh(run.feedTime, now) || !fresh(run.observed, now, vehicleAge))
+    return { status: "stale" };
+  return { status: run.terminal ? "ended" : "active", run };
+}
+
 const parent = (id) => id?.replace(/[NS]$/, "");
 export function fresh(time, now, limit = feedAge) {
   return Number.isFinite(time) && time >= now - limit && time <= now + 15;
@@ -90,10 +138,8 @@ export async function refresh(
 
 // Map the reported stop and adjoining predictions onto a scheduled track.
 // Never draw a straight line between stations that do not share a matching leg.
-export function liveIndex({ patterns, runs }, stations) {
+export function liveIndex({ patterns }, stations) {
   const candidates = new Map();
-  const samples = [];
-  for (const run of runs) samples[run[0]] ??= run;
   patterns.forEach(([route, head, path, stops], index) => {
     const dist = new Float64Array(path.length);
     for (let i = 1; i < path.length; i++)
@@ -129,29 +175,79 @@ export function liveIndex({ patterns, runs }, stations) {
     const active = new Map(),
       departures = new Map(),
       old = new Map(previous.map((r) => [r.key, r]));
-    const sources = [...cache.values()].filter((f) => fresh(f.time, now));
+    const ambiguous = new Set(),
+      stale = new Set(),
+      sources = [];
+    for (const source of cache.values()) {
+      if (fresh(source.time, now)) sources.push(source);
+      else for (const trip of source.trips) stale.add(tripKey(trip));
+    }
+    // Check uniqueness across all fresh feeds before creating any map
+    // markers or departures. Join only within one feed snapshot.
+    unique(
+      sources.flatMap((f) => f.trips),
+      ambiguous,
+    );
+    const vehicles = unique(
+      sources.flatMap((f) => f.vehicles),
+      ambiguous,
+    );
     for (const source of sources) {
-      const vehicles = new Map(source.vehicles.map((v) => [tripKey(v), v]));
+      const localVehicles = new Set(source.vehicles);
       for (const trip of source.trips) {
         const key = tripKey(trip),
           v = vehicles.get(key);
         if (
-          !trip.id ||
+          !key ||
+          ambiguous.has(key) ||
           !trip.route ||
-          trip.relationship === 3 ||
-          trip.relationship === 7 ||
-          !v?.assigned ||
-          !fresh(v.time, now, vehicleAge)
+          !v ||
+          !localVehicles.has(v)
         )
           continue;
+        stale.delete(key);
+        const prior = old.get(key);
+        if (v.route !== trip.route || (prior && prior.route !== trip.route)) {
+          ambiguous.add(key);
+          continue;
+        }
+        if (
+          [trip, v].some((t) => t.relationship === 3 || t.relationship === 7) ||
+          !v.assigned
+        )
+          continue;
+        if (
+          !fresh(v.time, now, vehicleAge) ||
+          (prior && v.time < prior.observed)
+        ) {
+          stale.add(key);
+          continue;
+        }
+        if (!/[NS]$/.test(v.stop)) continue;
         const stops = trip.stops
-          .filter((s) => !s.skipped)
+          .filter((s) => !s.skipped && s.stop)
           .map((s) => ({ ...s, id: parent(s.stop) }));
-        const j = stops.findIndex((s) => s.stop === v.stop);
-        if (j < 0 || active.has(key)) continue;
+        let j = stops.findIndex((s) => s.stop === v.stop);
+        const stopped = v.status === 1;
+        // Some feeds trim a stopped platform from the prediction list.
+        // Only restore the actual observation, never an invented stop time.
+        if (
+          j < 0 &&
+          stopped &&
+          stops.length &&
+          !trip.stops.some((s) => s.stop === v.stop)
+        ) {
+          stops.unshift({ id: parent(v.stop), stop: v.stop });
+          j = 0;
+        }
+        if (j < 0) continue;
+        if (stops.findIndex((s, i) => i > j && s.stop === v.stop) >= 0) {
+          ambiguous.add(key);
+          continue;
+        }
         const option = match(trip.route, stops, j);
         if (!option) continue;
-        const { i, index, stops: sequence } = option;
+        const { i, stops: sequence } = option;
         const head = stations[stops.at(-1).id]?.[0] || option.head;
         const route = trip.route;
         for (const s of stops.slice(j, -1)) {
@@ -159,46 +255,64 @@ export function liveIndex({ patterns, runs }, stations) {
           if (!stations[s.id] || !time || time < now - 5) continue;
           const point = stations[s.id];
           if (!departures.has(point)) departures.set(point, []);
-          departures
-            .get(point)
-            .push({
-              time,
-              head,
-              route,
-              stationId: s.id,
-              direction: s.stop.at(-1),
-              observed: v.time,
-            });
+          departures.get(point).push({
+            time,
+            key,
+            head,
+            route,
+            stationId: s.id,
+            direction: s.stop.at(-1),
+            observed: v.time,
+          });
         }
-        const run = old.get(key) || {};
+        const run = prior || {};
         const reported = stops[j];
-        const stopped = v.status === 1;
-        const arriving = reported.arr || reported.dep || v.time;
-        const departed = reported.dep || reported.arr || v.time;
-        // A STOPPED_AT report can be the last platform observation for the
-        // whole leg. Use its predicted departure and the next predicted arrival.
+        const upcoming = stops
+          .slice(j + Number(stopped))
+          .filter((s) => stations[s.id])
+          .map((s) => ({ id: s.id, time: s.arr || s.dep || null }));
         const next = stopped ? stops[j + 1] : reported;
         const from = stopped ? i : i - 1,
           to = from + 1;
-        const end = stopped ? next?.arr || next?.dep : arriving;
-        const duration = samples[index][2 * to + 1] - samples[index][2 * to];
+        const end = next?.arr || next?.dep || null;
+        // Interpolate only over a confirmed adjacent leg. The arrival
+        // estimate alone does not tell us when this train departed.
+        const previous = stops[j - 1];
+        const confirmedPrevious =
+          prior?.stopped &&
+          fresh(prior.observed, now, vehicleAge) &&
+          prior.reported === sequence[from]?.[0] &&
+          prior.upcoming[0]?.id === reported.id;
         const start = stopped
-          ? Math.max(v.time, departed)
-          : stops[j - 1]?.dep || end - Math.max(30, duration);
-        const mapped =
+          ? Math.max(v.time, reported.dep || v.time)
+          : previous?.dep || (confirmedPrevious ? prior.start : null);
+        const mapped = Boolean(
           from >= 0 &&
-          sequence[to]?.[0] === next?.id &&
           next &&
+          next.id === upcoming[0]?.id &&
+          sequence[to]?.[0] === next.id &&
+          sequence[to][1] > sequence[from][1] &&
+          Number.isFinite(start) &&
           Number.isFinite(end) &&
           end > start &&
           (stopped ||
-            (j > 0 && sequence[from]?.[0] === stops[j - 1].id) ||
-            (j === 0 &&
-              (sequence[i + 1]?.[0] === stops[j + 1]?.id ||
-                i === sequence.length - 1)));
-        const terminal = stopped && !next;
+            (previous ? previous.id === sequence[from][0] : confirmedPrevious)),
+        );
+        // A truncated list, expired report, or elapsed ETA is not an end
+        // event. Require a fresh STOPPED_AT at a real route endpoint.
+        const terminal =
+          stopped &&
+          !next &&
+          i === sequence.length - 1 &&
+          !!reported.arr &&
+          reported.arr <= now + 15 &&
+          !(reported.dep > now);
         Object.assign(run, {
           key,
+          id: trip.id,
+          date: trip.date,
+          direction: v.stop.at(-1),
+          upcoming,
           route,
           head,
           option,
@@ -219,6 +333,9 @@ export function liveIndex({ patterns, runs }, stations) {
     }
     return {
       runs: [...active.values()],
+      byKey: active,
+      ambiguous,
+      stale,
       departures,
       count: sources.length,
       updated: Math.min(...sources.map((f) => f.time)),
@@ -257,11 +374,12 @@ export function position(run, now) {
     x,
     z,
     angle,
+    segmentEnd: run.mapped ? k : null,
     route: run.route,
     head: run.head,
     next: run.next,
     atStop,
     terminal: run.terminal,
-    eta: Math.max(0, (run.end || now) - now),
+    eta: run.upcoming[0]?.time ? Math.max(0, run.upcoming[0].time - now) : null,
   };
 }
