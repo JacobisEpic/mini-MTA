@@ -47,7 +47,7 @@ try {
   await p.tap("#close");
   assert.equal(await p.inputValue("#line"), "G");
   await p.fill(".search input", "Times Square");
-  assert.equal(await p.locator("#results .stationRow").count(), 4);
+  assert.equal(await p.locator("#results .stationRow").count(), 1);
   await p.tap("#results .stationRow");
   assert.equal(await p.inputValue("#line"), "");
   await p.tap("#close");

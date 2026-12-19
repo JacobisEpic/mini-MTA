@@ -739,3 +739,36 @@ article:has(.departures) {
     padding-block: 3px;
   }
 }
+/* Keep the hit area inside the space reserved around compact trains. */
+.compact .marker::after {
+  inset: -2px;
+}
+.stationServices:has(.platform) {
+  margin: 6px 0;
+  gap: 4px;
+}
+.platform {
+  background: #f2f5f9;
+  height: 42px;
+  padding: 0 6px;
+  gap: 2px;
+  flex: 1 0 auto;
+  min-width: 40px;
+}
+.platform[aria-pressed="true"] {
+  background: #e8f1ff;
+  box-shadow: inset 0 0 0 2px #1769ed;
+}
+.platform .badge {
+  min-width: clamp(17px, 5.55vw, 22px);
+  height: clamp(17px, 5.55vw, 22px);
+  font-size: 11px;
+  padding: 0 2px;
+}
+.platform[data-platform="R16"] .badge {
+  color: #142338;
+}
+/* An outside tap dismisses Filters without activating a train underneath. */
+body:has(#options:not([hidden])) .marker {
+  pointer-events: none;
+}

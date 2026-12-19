@@ -29,6 +29,9 @@ export function normalize(value) {
     .map((token) => (Object.hasOwn(words, token) ? words[token] : token))
     .join(" ");
 }
+// Only combine known transfer platforms. Identical names elsewhere can
+// refer to different stations, even within the same borough.
+export const timesSquare = ["127", "725", "R16", "902"];
 export function stationIndex(stations) {
   const seen = new Set();
   const index = Object.entries(stations)
@@ -39,6 +42,13 @@ export function stationIndex(stations) {
       routes,
       key: normalize(title),
     }));
+  const platforms = index.filter((e) => timesSquare.includes(e.id));
+  if (platforms.length > 1) {
+    const first = platforms[0];
+    first.routes = [...new Set(platforms.flatMap((e) => e.routes))];
+    for (const other of platforms.slice(1))
+      index.splice(index.indexOf(other), 1);
+  }
   return (value) => {
     const q = normalize(value);
     const tokens = q.split(" ");

@@ -13,7 +13,16 @@ for (const day of ["Weekday", "Saturday", "Sunday"]) {
   const { points, departures } = groupStops(data.stations, schedules);
   const find = stationIndex(points);
   test(day + " station aliases and merged platforms", () => {
-    assert.equal(find("").length, 472);
+    assert.equal(new Set(Object.values(points)).size, 472);
+    assert.equal(find("").length, 469);
+    const times = find("Times Square");
+    assert.equal(times.length, 1);
+    assert.deepEqual(
+      new Set(times[0].routes),
+      new Set(["127", "725", "902", "R16"].flatMap((id) => points[id][3])),
+    );
+    assert.deepEqual(points["127"][3].slice().sort(), ["1", "2", "3"]);
+    assert.ok(find("23 St").filter((e) => e.title === "23 St").length > 1);
     assert.equal(find("Times Square").length, find("Times Sq").length);
     assert.ok(find("42nd Street").some((e) => e.title === "Times Sq-42 St"));
     assert.equal(find("Queensboro Plaza").length, 1);

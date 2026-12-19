@@ -4,6 +4,7 @@ import { feeds, liveIndex, refresh, position, feedAge } from "./realtime.js";
 import {
   normalize,
   stationIndex,
+  timesSquare,
   lineIndex,
   groupStops,
 } from "./navigation.js";
@@ -42,8 +43,19 @@ const icons = () =>
 icons();
 const $ = (s) => document.querySelector(s),
   map = $("#map");
-const options = $("#options");
+const options = $("#options"),
+  panel = $("article");
+let suspendedCard = false;
 function filters(open) {
+  if (open !== options.hidden) return;
+  if (open) {
+    suspendedCard = !panel.hidden;
+    panel.hidden = true;
+  } else if (suspendedCard) {
+    panel.hidden = false;
+    suspendedCard = false;
+    if (selected && document.activeElement !== input) update();
+  }
   options.hidden = !open;
   $("#filters").setAttribute("aria-expanded", String(open));
   if (open) {
@@ -549,12 +561,12 @@ function layout() {
     spareBadges.push(tag);
   }
 }
-const panel = $("article"),
-  detail = $("#detail"),
+const detail = $("#detail"),
   input = $(".search input"),
   results = $("#results");
 let lastDetails = "",
-  lastSelection;
+  lastSelection,
+  lastRows;
 function show(html) {
   if (
     !panel.hidden &&
@@ -571,13 +583,15 @@ function show(html) {
   panel.hidden = false;
   results.hidden = true;
   input.blur();
+  lastRows = null;
   const focus = document.activeElement;
-  const route = detail.contains(focus) && focus.dataset.route;
+  const key = focus?.dataset.platform ? "platform" : "route";
+  const value = detail.contains(focus) && focus.dataset[key];
   detail.innerHTML = html;
   if (changed) panel.scrollTop = 0;
-  else if (route)
+  else if (value)
     detail
-      .querySelector('[data-route="' + route + '"]')
+      .querySelector("[data-" + key + '="' + value + '"]')
       ?.focus({ preventScroll: true });
 }
 function apply(r = null) {
@@ -631,8 +645,8 @@ $("#network").onclick = () => {
   clearLine();
   fitNetwork();
 };
-function stationRow(id) {
-  const [title, , , routes] = stations[id];
+function stationRow(id, routes = stations[id][3]) {
+  const [title] = stations[id];
   return `<button class="row stationRow" data-id="${id}"><span>${title}</span><span class="connections">${routes.map(badge).join("")}</span></button>`;
 }
 function line(r) {
@@ -641,8 +655,8 @@ function line(r) {
   const { head, ids, extra } = lineDetails.get(r);
   show(`<small>${live ? "TYPICAL" : day.toUpperCase()} SERVICE</small><h2>${badge(r)} ${shuttles[r] || "Line"}</h2>
  <p>Typical trip to ${head}</p>
- ${ids.map(stationRow).join("")}
- ${extra.length ? "<p>Other stops on this line</p>" + extra.map(stationRow).join("") : ""}`);
+ ${ids.map((id) => stationRow(id)).join("")}
+ ${extra.length ? "<p>Other stops on this line</p>" + extra.map((id) => stationRow(id)).join("") : ""}`);
 }
 function station(id, focus) {
   const [, a, b, rs] = stations[id];
@@ -676,12 +690,20 @@ function update() {
         ? "Upcoming trains"
         : "Paused snapshot"
       : "Scheduled departures";
-    const services = rs
-      .map(
-        (r) =>
-          `<button class="stationRoute" aria-label="${routeName(r)}" data-route="${r}">${badge(r)}</button>`,
-      )
-      .join("");
+    const services = timesSquare.includes(selected)
+      ? timesSquare
+          .filter((id) => stations[id])
+          .map((id) => {
+            const routes = [...stations[id][3]].sort();
+            return `<button class="platform" data-platform="${id}" aria-pressed="${selected === id}" aria-label="${routes.map(name).join("/")} arrivals">${routes.map(badge).join("")}</button>`;
+          })
+          .join("")
+      : rs
+          .map(
+            (r) =>
+              `<button class="stationRoute" aria-label="${routeName(r)}" data-route="${r}">${badge(r)}</button>`,
+          )
+          .join("");
     const groups = departureGroups(upcoming)
       .map(({ label, trains }) => {
         const arrow = label.startsWith("Uptown")
@@ -699,8 +721,14 @@ function update() {
       })
       .join("");
     show(`<div class="departures"><small>${heading}${filter ? " · " + routeName(filter) : ""}</small><h2>${n}</h2>
-      <div class="stationServices">${services}</div>
-      ${groups || "<p>No upcoming trains to show.</p>"}</div>`);
+      <div class="stationServices" role="group" aria-label="Station lines">${services}</div>
+      <div class="arrivalRows"></div></div>`);
+    // A countdown tick must not detach a platform button during a tap.
+    if (lastRows !== groups) {
+      detail.querySelector(".arrivalRows").innerHTML =
+        groups || "<p>No upcoming trains to show.</p>";
+      lastRows = groups;
+    }
   } else if (selected) {
     let t = live
       ? !selected.lost && position(selected, now)
@@ -775,7 +803,14 @@ function search() {
     )
     .join("");
   const stops = findStations(q)
-    .map(({ id }) => stationRow(id))
+    .map(({ id, routes }) =>
+      stationRow(
+        timesSquare.includes(id) && filter
+          ? timesSquare.find((key) => stations[key]?.[3].includes(filter)) || id
+          : id,
+        routes,
+      ),
+    )
     .join("");
   results.innerHTML = services + stops + placesFound || "No matches";
 }
@@ -794,10 +829,15 @@ document.onclick = (e) => {
     visit.value = b.dataset.place;
     visit.onchange();
   }
+  if (b?.dataset.platform) {
+    if (filter) apply();
+    station(b.dataset.platform);
+  }
   if (b?.dataset.id) station(b.dataset.id, true);
   if (b?.dataset.route) line(b.dataset.route);
 };
 function clearLine() {
+  suspendedCard = false;
   panel.hidden = true;
   apply();
 }
@@ -1050,16 +1090,34 @@ function frame(ms) {
         ":" +
         String(Math.floor(now / 60) % 60).padStart(2, "0") +
         (hr < 12 ? " AM" : " PM");
-    if (selected && results.hidden && document.activeElement !== input)
+    if (
+      options.hidden &&
+      selected &&
+      results.hidden &&
+      document.activeElement !== input
+    )
       update();
   }
   const scale = Math.min(6, Math.max(1, (span / innerWidth) * 4));
   trackWidth.value = scale;
   updatePins(scale);
   const pixels = innerWidth / span;
-  // Maintain a readable minimum size at neighborhood zoom, then shrink
-  // the whole train as the user pulls back to the system overview.
-  const unit = Math.max(Math.min(38, pixels), Math.min(16, pixels * 3.2));
+  // Use screen space so the same density works across phone widths.
+  const compact = pixels < 11;
+  map.classList.toggle("compact", compact);
+  const unit = compact
+    ? Math.min(14, pixels * 1.95)
+    : Math.max(16, Math.min(38, pixels));
+  // Reserve station dots first. Suppressed cars are excluded from both
+  // instancing and picking, so an invisible train cannot steal a tap.
+  const reserved = [];
+  if (compact)
+    for (const pin of pins) {
+      if (!pin.visible) continue;
+      const [u, v] = project(pin.position);
+      if (u >= -20 && u <= innerWidth + 20 && v >= -20 && v <= innerHeight + 20)
+        reserved.push([u, v, Math.min(15, unit + 3)]);
+    }
   const glyph = Math.round(Math.min(24, unit * 0.72));
   const depth = Math.cos(tilt),
     rise = Math.sin(tilt);
@@ -1080,6 +1138,17 @@ function frame(ms) {
       py > innerHeight + 100
     )
       continue;
+    if (compact) {
+      const v = py - roofOffset;
+      if (
+        run !== selected &&
+        reserved.some(
+          ([a, b, gap]) => Math.abs(px - a) < gap && Math.abs(v - b) < gap,
+        )
+      )
+        continue;
+      reserved.push([px, v, Math.max(10, unit * 2)]);
+    }
     const car = (cars[n] ??= { position: new T.Vector3(), userData: {} });
     car.visible = true;
     car.u = px;
