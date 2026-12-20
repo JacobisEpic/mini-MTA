@@ -1,0 +1,71 @@
+.directMap {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgb(14 31 55 / 43%);
+}
+.directTrack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px #11213a59);
+}
+.directEndpoint {
+  position: absolute;
+  top: -16px;
+  left: -16px;
+  width: 32px;
+  height: 32px;
+  color: white;
+  background: #112842;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px #04132277;
+}
+.directEndpoint[data-point="B"] {
+  background: #125ce6;
+}
+.directEndpoint::before {
+  content: attr(data-point);
+  font:
+    900 16px/26px "Manrope Variable",
+    sans-serif;
+}
+.directEndpoint span {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(56vw, 225px);
+  border-radius: 9px;
+  box-shadow: 0 2px 7px #11213a52;
+  padding: 0 9px;
+  height: 28px;
+  line-height: 28px;
+  background: white;
+  color: #132943;
+  font-size: 12px;
+  font-weight: 850;
+}
+.directStopLabel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 11px;
+  font-weight: 750;
+  color: #16324f;
+  background: #ffffffed;
+  border-radius: 7px;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 7px;
+  max-width: min(42vw, 190px);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  box-shadow: 0 1px 5px #11213a44;
+}

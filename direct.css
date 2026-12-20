@@ -1,0 +1,216 @@
+#directStart {
+  background: #eaf2ff;
+  color: #1252be;
+  font-weight: 800;
+  font-size: 14px;
+  width: 100%;
+  min-height: 41px;
+  height: auto;
+  padding: 6px 12px;
+  margin: 4px 0 8px;
+  justify-content: space-between;
+}
+#directStart span {
+  font-size: 18px;
+}
+#directPanel {
+  position: absolute;
+  bottom: var(--base);
+  left: var(--left);
+  width: calc(100% - var(--left) - var(--right));
+  z-index: 4;
+  max-height: 50dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 10px;
+  font-size: 14px;
+  overflow: hidden;
+}
+#directPanel.choosing {
+  top: calc(var(--top) + 56px);
+  bottom: auto;
+  max-height: min(52dvh, calc(100dvh - var(--top) - 75px));
+}
+@media (min-width: 760px) {
+  #directPanel,
+  #directPanel.choosing {
+    width: 355px;
+    bottom: var(--base);
+    top: auto;
+    max-height: calc(100dvh - var(--base) - var(--top) - 75px);
+  }
+}
+.directHeading,
+.directPair,
+.directFields > div,
+#directChoices button,
+#directLines,
+#directCaption {
+  display: flex;
+  align-items: center;
+}
+.directHeading,
+#directChoices button,
+#directCaption {
+  justify-content: space-between;
+}
+.directHeading {
+  color: #1552af;
+  font-size: 14px;
+}
+#directClose {
+  font-size: 22px;
+  margin-right: -10px;
+  color: #1b2f47;
+  height: 41px;
+}
+.directPair {
+  gap: 8px;
+  flex-shrink: 0;
+}
+.directFields {
+  flex: 1;
+  min-width: 0;
+  background: #f0f5fc;
+  border-radius: 12px;
+  padding: 1px 10px;
+}
+.directFields > div {
+  min-height: 36px;
+  gap: 10px;
+}
+.directFields > div + div {
+  border-top: 1px solid #dce5f2;
+}
+.directFields b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #112842;
+  color: white;
+  font-size: 11px;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+}
+.directFields > div + div b {
+  background: #125ce6;
+}
+#directOrigin,
+#directChange {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 800;
+  text-align: left;
+}
+#directChange,
+#directSearch {
+  width: 100%;
+  padding: 0;
+  height: 40px;
+  display: block;
+}
+#directChange {
+  color: #1157c5;
+}
+#directSearch {
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  min-width: 0;
+  color: inherit;
+}
+#directSwap {
+  font-size: 24px;
+  color: #125ce6;
+  background: #edf4ff;
+}
+#directChoices,
+#directRides {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#directChoices h3,
+#directCaption {
+  font-size: 12px;
+  color: #51667e;
+  font-weight: 700;
+  margin: 10px 1px 5px;
+}
+#directChoices button {
+  width: 100%;
+  height: auto;
+  min-height: 45px;
+  text-align: left;
+}
+#directChoices button,
+.directRide {
+  border-bottom: 1px solid #e4ebf5;
+  border-radius: 0;
+}
+#directMatches {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#directLines {
+  gap: 4px;
+  margin-top: 8px;
+  flex: none;
+  overflow-x: auto;
+}
+#directLines button {
+  min-width: 44px;
+  height: 40px;
+  font-size: 13px;
+  background: #f0f4fa;
+  font-weight: 850;
+}
+#directLines button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px #1461dd;
+  background: #e5efff;
+  color: #1256bc;
+}
+#directCaption {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#directCaption small {
+  font-size: 11px;
+  color: #51667e;
+}
+.directRide {
+  width: 100%;
+  min-height: 59px;
+  height: auto;
+  padding: 8px 0;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 10px;
+  gap: 7px;
+  text-align: left;
+}
+.directRide small {
+  font-size: 11px;
+  display: block;
+  color: #536880;
+  margin-top: 2px;
+}
+.directTime {
+  text-align: right;
+  color: #1255c5;
+}
+.directRide > span:last-child {
+  color: #125ce6;
+  font-size: 19px;
+}
+@media (max-height: 530px) {
+  #directPanel {
+    overflow-y: auto;
+  }
+  #directMatches,
+  #directRides {
+    flex-shrink: 0;
+  }
+}

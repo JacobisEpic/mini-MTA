@@ -10,6 +10,14 @@ MiniMTA opens on Manhattan. In Live mode tap **Watch my train**, search for a st
 
 **Share link** opens the system share sheet when available. Otherwise MiniMTA copies the link or displays it for manual selection. Recipients need a browser and an internet connection. The link is public to anyone who has it and may appear in browser history and hosting logs. It contains a train identity and optional station, never a phone location, account or feedback. Closing the watch returns to the map. Schedule replays do not produce live links.
 
+### Find trains to a stop
+
+In Live mode choose your origin on the map or through **Watch my train**. At Times Square, choose the platform group first. Tap **Find trains to a stop** and search for the destination. Compare departures, stops and estimated arrivals, choose a line or reverse the trip. If a later train has the earliest listed arrival, its row says **Arrives first**. Tap a departure to watch that exact train with the destination already set as the meetup. Closing the watch returns to the comparison. The shared link opens just the selected train and meetup.
+
+This is a single-seat trip comparison. It does not plan transfers. The search suggests typical direct lines using the bundled weekday stop sequences, even offline. A selectable departure requires a fresh assigned run, an upcoming boarding time and a later call at the requested station on the same run. Skipped stops, matching route colors and trains going the other way cannot qualify. A missing arrival time stays unavailable. The list can be incomplete during diversions and outages.
+
+The map previews the first listed departure. When the reported sequence differs from the usual service, the map can show an **Estimated track** only if a bundled pattern serves those exact platforms in order and all matching shared shapes agree. Otherwise it shows stops alone. With no live match a typical route is labeled separately. Live departures are never synthesized from the schedule.
+
 ### Link and data contract
 
 Example fixture link for a local build
@@ -39,10 +47,12 @@ In a second terminal run
 
 ```sh
 node watch.browser.mjs
+node direct.browser.mjs
 node watch.live.mjs
+node direct.live.mjs
 ```
 
-Both scripts use 390 × 844 touch Chromium. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The first uses generated GTFS-realtime protobuf responses, a controlled clock and a mock native share receiver. It checks the second of two uptown ③ trains at Times Square, meetup at 72 St, a separate browser context, ETA changes across midnight, staleness, loss, recovery, ID reuse on a new service day, ambiguity and terminal confirmation. The second is optional. It needs all seven feeds, at least two same-direction ③ trains at Times Square and two downstream stops. It pauses the map while selecting, resumes on watch, opens the address in a new browser context and waits for a newer real feed timestamp with the same key. Network or service conditions can change the result.
+These scripts use 390 × 844 touch Chromium. Set CHROMIUM to the browser executable if it differs from /usr/bin/chromium. The first uses generated GTFS-realtime protobuf responses, a controlled clock and a mock native share receiver. It checks the second of two uptown ③ trains at Times Square, meetup at 72 St, a separate browser context, ETA changes across midnight, staleness, loss, recovery, ID reuse on a new service day, ambiguity and terminal confirmation. The direct trip fixture also checks automatic meetup selection, reversing the trip, filtering and returning to the origin card. The two live scripts are optional. The live direct check needs an uptown ③ serving both Times Square and 72 St. The live watch check needs all seven feeds, at least two same-direction ③ trains at Times Square and two downstream stops. It pauses the map while selecting, resumes on watch, opens the address in a new browser context and waits for a newer real feed timestamp with the same key. Network or service conditions can change the result.
 
 ## Run
 
