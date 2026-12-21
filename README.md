@@ -10,6 +10,10 @@ MiniMTA opens on Manhattan. In Live mode tap **Watch my train**, search for a st
 
 **Share link** opens the system share sheet when available. Otherwise MiniMTA copies the link or displays it for manual selection. Recipients need a browser and an internet connection. The link is public to anyone who has it and may appear in browser history and hosting logs. It contains a train identity and optional station, never a phone location, account or feedback. Closing the watch returns to the map. Schedule replays do not produce live links.
 
+### iPhone Live Activity
+
+On iPhone Safari, **Follow on Lock Screen** opens the installed MiniMTA companion for confirmation. An optional meetup travels with the exact trip. The companion requires a signed iOS 17+ build and a configured HTTPS push service. Safari’s **Add to Home Screen** creates a shortcut only. See [iPhone setup and privacy](ios/README.md) for the native project, APNs service and tests. Use Node 24 for the full test suite.
+
 ### Link and data contract
 
 Example fixture link for a local build

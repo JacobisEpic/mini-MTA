@@ -1,0 +1,4 @@
+*.sqlite*
+*.p8
+.env*
+data/

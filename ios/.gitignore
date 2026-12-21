@@ -1,0 +1,5 @@
+Generated/
+*.xcodeproj/
+DerivedData/
+*.p8
+*.mobileprovision

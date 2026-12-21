@@ -4,9 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node transit.test.js && node navigation.test.js && node realtime.test.js && node gestures.test.js && node watch-link.test.js",
+    "test": "node transit.test.js && node navigation.test.js && node realtime.test.js && node gestures.test.js && node watch-link.test.js && node ios-link.test.js && node --test server/*.test.js",
     "dev": "vite",
-    "build": "vite build --base=./"
+    "build": "vite build --base=./",
+    "activity": "node server/start.js"
   },
   "keywords": [],
   "author": "",

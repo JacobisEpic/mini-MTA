@@ -1,4 +1,5 @@
 import { directionLabel } from "./departures.js";
+import { isIPhoneSafari, iOSWatchURL } from "./ios-link.js";
 import "./watch-panel.css";
 
 const states = {
@@ -54,12 +55,24 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
       <div id="watchETA" hidden></div>
       <div id="watchMessage" role="status" hidden></div>
       <input id="watchLink" readonly aria-label="Train link" hidden>
+      <details id="watchHandoff" hidden>
+        <summary>Follow on Lock Screen</summary>
+        <p>Requires the MiniMTA app installed on your iPhone. Open it to start a Live Activity for this train.</p>
+        <a id="watchOpenApp">Open MiniMTA app</a>
+        <p>Without the app, tap <b>Share → Add to Home Screen</b> in Safari. This shortcut reopens the train page. It won’t show live updates on the Lock Screen.</p>
+      </details>
     </div>
     <div id="watchFeedback"></div>`;
   const get = (selector) => panel.querySelector(selector);
   const picker = get("#watchMeet");
   const field = get("#watchLink");
   const notice = get("#watchMessage");
+  const handoff = get("#watchHandoff");
+  const app = get("#watchOpenApp");
+  const safari = isIPhoneSafari(navigator);
+  handoff.ontoggle = () => {
+    if (handoff.open) handoff.scrollIntoView({ block: "nearest" });
+  };
   const stationName = (id) => stations[id]?.[0] || "Unknown station";
   const set = (selector, text) => {
     const target = get(selector);
@@ -93,6 +106,8 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
       get("#watchActive").hidden = !active;
       get("#watchState").hidden = active;
       if (!active) {
+        handoff.open = false;
+        app.removeAttribute("href");
         message("");
         const [title, note] = states[status] || states.missing;
         set("#watchState h2", title);
@@ -106,6 +121,11 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
     }
     if (!active) return;
 
+    if (safari) {
+      const link = iOSWatchURL(run, meet);
+      if (app.getAttribute("href") !== link) app.setAttribute("href", link);
+      handoff.hidden = false;
+    }
     if (run.route !== lastRoute) {
       lastRoute = run.route;
       const icon = get("#watchBadge");
