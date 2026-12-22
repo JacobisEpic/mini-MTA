@@ -10,6 +10,12 @@ MiniMTA opens on Manhattan. In Live mode tap **Watch my train**, search for a st
 
 **Share link** opens the system share sheet when available. Otherwise MiniMTA copies the link or displays it for manual selection. Recipients need a browser and an internet connection. The link is public to anyone who has it and may appear in browser history and hosting logs. It contains a train identity and optional station, never a phone location, account or feedback. Closing the watch returns to the map. Schedule replays do not produce live links.
 
+### Directions
+
+In Live mode tap **Directions**. Fill From and To in either order. Choose a subway station, a curated landmark or neighborhood, or type a numbered street address and tap **Search NYC addresses**. Only that explicit lookup sends the query to [NYC Planning GeoSearch](https://geosearch.planninglabs.nyc/) (NYC PAD via Pelias). No device location is used. Selected labels are kept in the browser history entry for Back navigation and excluded from the shared train URL.
+
+The picker searches up to ten station points per place within 1.2 km. It prefers the shortest combined straight-line distance with typical direct service, otherwise showing the closest stops. Tap either selected place to pick a different station. Distances use representative points and the map projection. They do not account for entrances, water, street routes or time to walk to the train. To exercise the public address lookup at 390px, run `node places.browser.mjs` against the preview on port 3013.
+
 ### Find trains to a stop
 
 In Live mode choose your origin on the map or through **Watch my train**. At Times Square, choose the platform group first. Tap **Find trains to a stop** and search for the destination. Compare departures, stops and estimated arrivals, choose a line or reverse the trip. If a later train has the earliest listed arrival, its row says **Arrives first**. Tap a departure to watch that exact train with the destination already set as the meetup. Closing the watch returns to the comparison. The shared link opens just the selected train and meetup.

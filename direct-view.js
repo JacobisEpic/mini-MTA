@@ -1,5 +1,5 @@
 import { directMap } from "./direct-map.js";
-import { timesSquare } from "./navigation.js";
+import { endpointPicker } from "./endpoints.js";
 import "./direct.css";
 
 export function directView(
@@ -30,8 +30,8 @@ export function directView(
     <div class="directHeading"><strong>Direct trains</strong><button id="directClose" aria-label="Close direct trains">×</button></div>
     <div class="directPair">
       <div class="directFields">
-        <div><b>A</b><span id="directOrigin"></span></div>
-        <div><b>B</b><input type="search" id="directSearch" placeholder="Where are you going?" aria-label="Destination station" autocomplete="off" enterkeyhint="search"><button id="directChange" aria-label="Change destination"></button></div>
+        <div><b>From</b><label><input id="directOrigin" type="search" aria-label="From" placeholder="Place, address or station" autocomplete="off" enterkeyhint="search"><small></small></label></div>
+        <div><b>To</b><label><input id="directSearch" type="search" aria-label="To" placeholder="Place, address or station" autocomplete="off" enterkeyhint="search"><small></small></label></div>
       </div>
       <button id="directSwap" aria-label="Reverse trip" title="Reverse trip">⇅</button>
     </div>
@@ -43,65 +43,37 @@ export function directView(
     </div>`;
   document.body.append(panel);
   const get = (id) => panel.querySelector("#direct" + id);
-  const search = get("Search"),
-    choices = get("Choices"),
-    rides = get("Rides"),
+  const rides = get("Rides"),
     chips = get("Lines");
-  const title = (id) => stations[id][0];
   const stamp = (t) => newYork.format(t * 1000);
-  const remember = () =>
-    history.replaceState({ direct: { from, to, line } }, "", location.href);
-  let suggestions, latest, preview, lastLayout;
-  function suggest() {
-    const results = findStations(search.value).filter(
-      (item) =>
-        stations[item.id] !== stations[from] &&
-        !(timesSquare.includes(item.id) && timesSquare.includes(from)),
+  let latest,
+    preview,
+    lastLayout,
+    ends = state.ends;
+  function remember() {
+    history.replaceState(
+      { direct: { from, to, line, ends } },
+      "",
+      location.href,
     );
-    const direct = results.filter((r) => suggestions.has(stations[r.id]));
-    const others = results.filter((r) => !suggestions.has(stations[r.id]));
-    const row = ({ id, title, routes }) => {
-      const lines = suggestions.get(stations[id]);
-      return `<button data-destination="${id}"><span>${title}</span><span class="connections">${[...(lines || routes)].sort().map(badge).join("")}</span></button>`;
-    };
-    choices.innerHTML =
-      (direct.length
-        ? "<h3>Direct lines from here</h3>" +
-          direct.slice(0, 60).map(row).join("")
-        : "") +
-        (others.length && search.value.trim()
-          ? "<h3>Other stations</h3>" + others.slice(0, 20).map(row).join("")
-          : "") || "<p>No matching stations</p>";
-    choices.scrollTop = 0;
-  }
-  search.oninput = suggest;
-  search.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing)
-      choices.querySelector("button")?.click();
-    if (e.key === "Escape" && !search.value) {
-      e.stopPropagation();
-      onClose();
-    }
-  };
-  function fields() {
-    panel.classList.toggle("choosing", !to);
-    get("Origin").textContent = title(from);
-    search.hidden = choices.hidden = !!to;
-    get("Swap").hidden = !to;
-    get("Change").hidden = get("Matches").hidden = !to;
-    get("Change").textContent = to ? title(to) : "";
-    if (!to) {
-      suggestions = find.destinations(from);
-      search.value = "";
-      suggest();
-      search.focus({ preventScroll: true });
-    }
-    panel.scrollTop = 0;
     rides.scrollTop = 0;
-    preview = null;
     lastLayout = null;
     if (latest) paint();
   }
+  const picker = endpointPicker({
+    panel,
+    stations,
+    find,
+    findStations,
+    badge,
+    state,
+    onChange(pair, next) {
+      [from, to] = pair;
+      ends = next;
+      line = null;
+      remember();
+    },
+  });
   function draw(ride) {
     const end = ride?.meet || ride?.stops.at(-1) || to;
     const signature = [
@@ -115,13 +87,13 @@ export function directView(
     ].join(":");
     if (signature !== lastLayout) {
       const points = overlay.update({ from, to: end, ride });
-      framePoints(points, 0.54);
+      if (points.length) framePoints(points, 0.54);
       lastLayout = signature;
     }
     overlay.layout();
   }
   function paint() {
-    if (!to) {
+    if (!from || !to) {
       draw(null);
       return;
     }
@@ -217,27 +189,18 @@ export function directView(
         get("Caption").textContent = "This departure is no longer available.";
       return;
     }
-    if (b.dataset.destination) {
-      to = b.dataset.destination;
-      search.blur();
-    } else if (b.id === "directSwap") {
-      [from, to] = [preview?.meet || preview?.stops.at(-1) || to, from];
-    } else if (b.id === "directChange") {
-      to = null;
-      line = null;
-    } else if (b.dataset.directLine !== undefined) {
+    if (b.dataset.directLine !== undefined) {
       line = b.dataset.directLine || null;
-    } else return;
-    remember();
-    fields();
+      remember();
+    }
   };
-  fields();
   return {
     update(snapshot, now, attempted) {
       latest = { snapshot, now, attempted };
       paint();
     },
     destroy() {
+      picker.cancel();
       overlay.destroy();
       panel.remove();
     },

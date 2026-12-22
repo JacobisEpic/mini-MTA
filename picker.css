@@ -6,13 +6,18 @@
   height: 46px;
   border-radius: 16px;
 }
-#watchStart {
+#tripActions {
   z-index: 2;
   position: absolute;
   bottom: calc(var(--base) + 70px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 0 18px;
+  display: flex;
+  gap: 6px;
+  background: white;
+  border-radius: 18px;
+  padding: 3px;
+  font-size: 14px;
   white-space: nowrap;
   box-shadow:
     0 3px 10px #07275144,
@@ -23,13 +28,13 @@
   background: #104fc2;
 }
 body:has(article:not([hidden]), #options:not([hidden]), #results:not([hidden]))
-  #watchStart,
+  #tripActions,
 .watching
   :is(
     .search,
     .clock,
     #filters,
-    #watchStart,
+    #tripActions,
     .marker,
     .landmark,
     .stationHalo
@@ -117,7 +122,7 @@ article:has(.arrivalTrain) {
   max-height: min(56dvh, calc(100dvh - var(--top) - var(--base) - 145px));
 }
 @media (max-height: 480px) {
-  #watchStart {
+  #tripActions {
     bottom: var(--base);
   }
 }
@@ -126,4 +131,19 @@ article:has(.arrivalTrain) {
   font-size: 14px;
   font-weight: 800;
   width: 100%;
+}
+
+#tripActions button {
+  padding: 0 12px;
+  gap: 6px;
+}
+#directions {
+  color: #125ce6;
+  font-weight: 850;
+}
+@media (max-width: 355px) {
+  #tripActions button {
+    padding: 0 7px;
+    font-size: 13px;
+  }
 }

@@ -120,9 +120,22 @@
       >
       <button id="info"><i data-lucide="info"></i>About MiniMTA</button>
     </aside>
-    <button id="watchStart" hidden>
-      <i data-lucide="train-front"></i>Watch my train
-    </button>
+    <div id="tripActions" hidden>
+      <button id="watchStart">
+        <i data-lucide="train-front"></i>Watch my train
+      </button>
+      <button id="directions">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path
+            d="M10.6 2a2 2 0 0 1 2.8 0l8.6 8.6a2 2 0 0 1 0 2.8L13.4 22a2 2 0 0 1-2.8 0L2 13.4a2 2 0 0 1 0-2.8Z"
+          />
+          <path
+            fill="white"
+            d="M8 16v-5a1 1 0 0 1 1-1h4V7l5 4-5 4v-3h-3v4Z"
+          /></svg
+        >Directions
+      </button>
+    </div>
     <article class="card" aria-label="Map details" hidden>
       <button id="close" aria-label="Close" title="Close">×</button>
       <div id="detail"></div>

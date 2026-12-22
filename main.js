@@ -874,7 +874,12 @@ function search() {
       (stops || "No stations found")
     : services + stops + placesFound || "No matches";
 }
-$("#watchStart").hidden = !live;
+$("#tripActions").hidden = !live;
+$("#directions").onclick = () => {
+  const direct = { from: null, to: null, line: null };
+  history.pushState({ direct }, "", location.href);
+  openWatch(null, direct);
+};
 $("#watchStart").onclick = () => {
   picking = true;
   input.value = "";
@@ -987,7 +992,7 @@ $("#info").onclick = () => {
   selected = null;
   dirty = true;
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train or choose a live station departure. Use Find trains to a stop to compare direct rides. Tap a match to watch it with your destination set as the meetup, or select This is my train from a train card. No phone location is used. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train or choose a live station departure. Tap Directions to search places, NYC addresses or subway stops and compare direct rides. Address lookup sends the entered query to NYC Planning. Tap a match to watch it with your destination set as the meetup, or select This is my train from a train card. No phone location is used. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
