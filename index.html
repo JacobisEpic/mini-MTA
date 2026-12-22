@@ -2,14 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
     <meta
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <link rel="icon" href="data:," />
-    <title>MiniMTA • NYC Subway</title>
-    <script type="module" crossorigin src="./assets/index-CXY9qQFB.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D0eBaPfQ.css">
+    <title>MiniMTA · Watch a NYC subway train</title>
+    <meta
+      name="description"
+      content="Follow one NYC subway train on a miniature map. See upcoming stops and estimated arrivals without sharing your location."
+    />
+    <meta name="theme-color" content="#77cede" />
+    <meta name="apple-mobile-web-app-title" content="MiniMTA" />
+    <meta property="og:site_name" content="MiniMTA" />
+    <meta property="og:title" content="Watch a train on MiniMTA" />
+    <meta
+      property="og:description"
+      content="Open the live NYC subway map to see where the train is headed and when to meet it. No account or download required."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./minimta-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <!-- A shortcut should reopen the saved trip, including its query. -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script type="module" crossorigin src="./assets/index-DC1L8rfc.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BZzt4ZMM.css">
   </head>
   <body>
     <header>
@@ -105,6 +122,9 @@
       >
       <button id="info"><i data-lucide="info"></i>About MiniMTA</button>
     </aside>
+    <button id="watchStart" hidden>
+      <i data-lucide="train-front"></i>Watch my train
+    </button>
     <article class="card" aria-label="Map details" hidden>
       <button id="close" aria-label="Close" title="Close">×</button>
       <div id="detail"></div>
