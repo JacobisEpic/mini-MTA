@@ -4,7 +4,7 @@ The iOS 17+ companion follows a public train run. It cannot tell whether a frien
 
 ## Try it on a signed iPhone
 
-1. Open a MiniMTA **Watch my train** link in iPhone Safari. For the web handoff, use a build of the website containing this change. Choose **Follow on Lock Screen** and **Open MiniMTA app**, or paste the HTTPS link directly into the installed companion.
+1. Paste the shared MiniMTA HTTPS link directly into the installed companion. The public site stays in the browser.
 2. Confirm the train, date-specific link and optional meetup, then choose **Follow on Lock Screen**. The app requests one Live Activity at a time, with updates delivered through APNs. Allow Live Activities in iPhone Settings.
 3. Check the Lock Screen and, on a compatible phone, Dynamic Island. Tap to reopen the companion. Compare the next stop, estimated Eastern time and freshness with the web view. If a push is delayed, iOS can mark the activity stale. The display then hides the ETA.
 4. Choose **Stop following** to end immediately. A confirmed stop at the meetup or terminal also ends tracking. A missing train, a skipped meetup or an elapsed ETA cannot confirm arrival. The service expires a watch after four hours.
@@ -51,4 +51,4 @@ One feed cache serves all subscriptions. Every 30 seconds while watches exist, t
 
 ## Verification
 
-Run npm test on Node 24. The server checks use synthetic GTFS-realtime data, loopback HTTP, SQLite, temporary signing keys and a mock APNs transport. After npm run build serve dist on port 3013 and run node ios.browser.mjs. This checks the handoff in Chromium with a Safari user agent. Physical device and Apple sandbox checks remain necessary before distribution.
+Run npm test on Node 24. The server checks use synthetic GTFS-realtime data, loopback HTTP, SQLite, temporary signing keys and a mock APNs transport. After npm run build serve dist on port 3013 and run node ios.browser.mjs. This checks the zero-download web flow in Chromium with a Safari user agent. Physical device and Apple sandbox checks remain necessary before distribution.

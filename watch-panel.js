@@ -1,5 +1,4 @@
 import { directionLabel } from "./departures.js";
-import { isIPhoneSafari, iOSWatchURL } from "./ios-link.js";
 import "./watch-panel.css";
 
 const states = {
@@ -47,31 +46,39 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
         <div id="watchBadge"></div>
         <div><h2 id="watchDestination"></h2><div id="watchPosition"></div></div>
       </div>
-      <ol id="watchStops" aria-label="Upcoming stops"></ol>
+      <div id="watchETA" hidden>
+        <div><strong id="meetName"></strong><div id="watchStopCount"></div></div>
+        <b id="watchMinutes"></b>
+      </div>
       <div class="watchActions">
         <select id="watchMeet" aria-label="Meetup station"></select>
         <button id="watchShare">Share link</button>
       </div>
-      <div id="watchETA" hidden></div>
       <div id="watchMessage" role="status" hidden></div>
       <input id="watchLink" readonly aria-label="Train link" hidden>
-      <details id="watchHandoff" hidden>
-        <summary>Follow on Lock Screen</summary>
-        <p>Requires the MiniMTA app installed on your iPhone. Open it to start a Live Activity for this train.</p>
-        <a id="watchOpenApp">Open MiniMTA app</a>
-        <p>Without the app, tap <b>Share → Add to Home Screen</b> in Safari. This shortcut reopens the train page. It won’t show live updates on the Lock Screen.</p>
+      <details id="leavePlanner" hidden>
+        <summary>When should I leave?</summary>
+        <label>Walk to the platform
+          <select id="walkMinutes" aria-label="Walk to the platform">
+            <option value="">Choose</option>
+            ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 45, 60].map((n) => `<option value="${n}">${n} min</option>`).join("")}
+          </select>
+        </label>
+        <div id="leaveResult" role="status" hidden></div>
       </details>
+      <ol id="watchStops" aria-label="Upcoming stops"></ol>
     </div>
     <div id="watchFeedback"></div>`;
   const get = (selector) => panel.querySelector(selector);
   const picker = get("#watchMeet");
   const field = get("#watchLink");
   const notice = get("#watchMessage");
-  const handoff = get("#watchHandoff");
-  const app = get("#watchOpenApp");
-  const safari = isIPhoneSafari(navigator);
-  handoff.ontoggle = () => {
-    if (handoff.open) handoff.scrollIntoView({ block: "nearest" });
+  const walk = get("#walkMinutes");
+  const planner = get("#leavePlanner");
+  let latest;
+  walk.onchange = () => update(latest);
+  planner.ontoggle = () => {
+    if (planner.open) planner.scrollIntoView({ block: "nearest" });
   };
   const stationName = (id) => stations[id]?.[0] || "Unknown station";
   const set = (selector, text) => {
@@ -98,6 +105,11 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
 
   let lastRoute, lastChoices, lastStops;
   function update({ status, run, now, meet = "", position }) {
+    if (latest?.meet !== meet) {
+      walk.value = "";
+      planner.open = false;
+    }
+    latest = { status, run, now, meet, position };
     const active = status === "active";
     panel.dataset.key = active ? run.key : "";
     panel.dataset.feedTime = active ? run.feedTime : "";
@@ -106,8 +118,6 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
       get("#watchActive").hidden = !active;
       get("#watchState").hidden = active;
       if (!active) {
-        handoff.open = false;
-        app.removeAttribute("href");
         message("");
         const [title, note] = states[status] || states.missing;
         set("#watchState h2", title);
@@ -121,11 +131,6 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
     }
     if (!active) return;
 
-    if (safari) {
-      const link = iOSWatchURL(run, meet);
-      if (app.getAttribute("href") !== link) app.setAttribute("href", link);
-      handoff.hidden = false;
-    }
     if (run.route !== lastRoute) {
       lastRoute = run.route;
       const icon = get("#watchBadge");
@@ -201,18 +206,38 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
     }
     const meetup = get("#watchETA");
     meetup.hidden = !meet;
-    if (meet) {
-      const wait = eta(selected?.time, now);
-      const arrival =
-        wait === "No ETA"
-          ? wait
-          : wait + " · " + nyTime.format(selected.time * 1000) + " ET";
-      const info = selected
-        ? arrival
-        : position?.atStop === meet
-          ? "At the station"
-          : "No longer listed ahead";
-      set("#watchETA", stationName(meet) + " · " + info);
+    const arrived = position?.atStop === meet;
+    const wait = eta(selected?.time, now);
+    const timed = !!meet && !arrived && wait !== "No ETA";
+    planner.hidden = !timed;
+    if (!meet) return;
+    set("#meetName", stationName(meet));
+    set("#watchMinutes", arrived ? "Here" : wait);
+    const count = stops.indexOf(selected) + 1;
+    const distance = count === 1 ? "Next stop" : count + " stops away";
+    const clock = timed
+      ? " · " + nyTime.format(selected.time * 1000) + " ET"
+      : "";
+    set(
+      "#watchStopCount",
+      arrived
+        ? "At the station"
+        : selected
+          ? distance + clock
+          : "No longer listed ahead",
+    );
+    const walking = Number(walk.value);
+    get("#leaveResult").hidden = !timed || !walking;
+    if (timed && walking) {
+      const spare = Math.floor((selected.time - now) / 60) - walking;
+      set(
+        "#leaveResult",
+        spare < 0
+          ? "The train may arrive before you."
+          : spare === 0
+            ? "Leave now"
+            : "Leave in " + spare + " min",
+      );
     }
   }
 

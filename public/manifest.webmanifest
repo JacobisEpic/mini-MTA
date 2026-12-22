@@ -1,0 +1,12 @@
+{
+  "name": "MiniMTA · NYC Subway",
+  "short_name": "MiniMTA",
+  "description": "Watch a NYC subway train and check estimated arrivals.",
+  "display": "browser",
+  "theme_color": "#77cede",
+  "background_color": "#77cede",
+  "icons": [
+    { "src": "./minimta-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./minimta-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

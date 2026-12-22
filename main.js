@@ -1,3 +1,5 @@
+import { directView } from "./direct-view.js";
+import { directIndex } from "./direct.js";
 import { watchView } from "./watching.js";
 import { watchURL, parseWatch } from "./watch-link.js";
 import { directionLabel } from "./departures.js";
@@ -128,6 +130,7 @@ const { points: stations, departures: schedules } = groupStops(
 );
 const findStations = stationIndex(stations),
   lineDetails = lineIndex(patterns, runs);
+let findDirect;
 const liveFeeds = new Map();
 const buildSnapshot = live ? liveIndex(data, stations) : null;
 let snapshot = { runs: [], departures: new Map(), count: 0, updated: Infinity };
@@ -751,6 +754,7 @@ function update() {
       .join("");
     show(`<div class="departures"><small>${heading}${filter ? " · " + routeName(filter) : ""}</small><h2>${n}</h2>
       <div class="stationServices" role="group" aria-label="Station lines">${services}</div>
+      ${live ? '<button id="directStart">Find trains to a stop <span aria-hidden="true">→</span></button>' : ""}
       <div class="arrivalRows"></div>
       ${hasMore ? `<button id="moreTrains" aria-expanded="${expanded}">${expanded ? "Show fewer trains" : "Show all departures"}</button>` : ""}</div>`);
     // A countdown tick must not detach a platform button during a tap.
@@ -886,6 +890,17 @@ document.onclick = (e) => {
     results.hidden = true;
     picking = false;
   }
+  if (b?.id === "directStart" && typeof selected === "string") {
+    const direct = { from: selected, to: null, line: filter };
+    history.replaceState(
+      { station: selected, line: filter },
+      "",
+      location.href,
+    );
+    history.pushState({ direct }, "", location.href);
+    openWatch(null, direct);
+    return;
+  }
   if (b?.id === "moreTrains") {
     expanded = !expanded;
     update();
@@ -905,10 +920,7 @@ document.onclick = (e) => {
     return;
   }
   if (b?.id === "myTrain" && selected?.key) {
-    const { id, date, route } = selected;
-    const target = { id, date, route, meet: "" };
-    history.pushState({ fromMap: true }, "", watchURL(location.href, target));
-    openWatch(target);
+    startWatch(selected);
     return;
   }
   if (b?.dataset.place !== undefined) {
@@ -975,7 +987,7 @@ $("#info").onclick = () => {
   selected = null;
   dirty = true;
   show(
-    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train or choose a live station departure. Select This is my train to follow it and share a link. No phone location is used. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
+    "<h2>MiniMTA</h2>Explore the NYC Subway. Open Filters and tap the map icon to see the whole network.<p>Drag to pan, scroll or pinch to zoom. Twist two fingers to rotate. Slide both up for a skyline view or down for a flat map. On desktop, right-drag or focus the map and use the arrow keys. Tap a train or choose a live station departure. Use Find trains to a stop to compare direct rides. Tap a match to watch it with your destination set as the meetup, or select This is my train from a train card. No phone location is used. Zoom in to separate overlapping trains. Use Filters to hide train labels or visit landmarks.</p><p>Live mode checks seven MTA feeds every 30 seconds while the map is open. Trains are positioned using recent stop reports and arrival predictions, not GPS. Partial means some feeds are unavailable. Stale reports disappear. Choose a schedule replay in Filters if live data is unavailable. All times are New York time.</p><small>NYCT GTFS · Nov 2026 – May 2027<br>NYC borough boundaries · Model scenery</small>",
   );
 };
 function mode(u) {
@@ -1163,7 +1175,7 @@ function highlightStation() {
     pipe.renderOrder = muted ? 1 : 2;
   }
 }
-function framePoints(points) {
+function framePoints(points, sheet = 0.51) {
   const xs = points.map((p) => p[0]),
     zs = points.map((p) => p[1]);
   const west = Math.min(...xs),
@@ -1175,7 +1187,7 @@ function framePoints(points) {
   const desktop = innerWidth >= 760,
     left = desktop ? 390 : 0,
     top = 78,
-    bottom = desktop ? 0 : innerHeight * 0.51;
+    bottom = desktop ? 0 : innerHeight * sheet;
   const scale = Math.cos(tilt);
   span = Math.max(
     14,
@@ -1190,36 +1202,36 @@ function framePoints(points) {
   z = (north + south) / 2 + ((bottom - top) * span) / innerWidth / scale / 2;
   view();
 }
+function startWatch({ id, date, route }, meet = "") {
+  const target = { id, date, route, meet };
+  history.pushState({ fromMap: true }, "", watchURL(location.href, target));
+  openWatch(target);
+}
 function closeWatch() {
-  if (history.state?.fromMap) history.back();
+  if (history.state?.fromMap || history.state?.direct) history.back();
   else {
     history.replaceState(null, "", location.pathname);
     openWatch(null);
   }
 }
-function openWatch(target) {
+function openWatch(target, direct = null) {
+  const focused = !!(target || direct);
   watching?.destroy();
   watching = null;
   filters(false);
   clearPointers();
   clearLine();
   results.hidden = true;
-  document.body.classList.toggle("watching", !!target);
-  map.inert = !!target;
-  for (const layer of [...carLayers, ...pinLayers]) layer.visible = !target;
-  if (!target) {
+  document.body.classList.toggle("watching", focused);
+  map.inert = focused;
+  for (const layer of [...carLayers, ...pinLayers]) layer.visible = !focused;
+  if (!focused) {
     reset();
     return;
   }
-  if (
-    !target.invalid &&
-    (!lines.has(target.route) ||
-      (target.meet && !Object.hasOwn(stations, target.meet)))
-  )
-    target = { invalid: true };
   if (!playing) $("#play").click();
   trackWidth.value = 1;
-  watching = watchView(target, {
+  const shared = {
     map,
     stations,
     project,
@@ -1228,10 +1240,35 @@ function openWatch(target) {
     badge,
     framePoints,
     onClose: closeWatch,
-  });
+  };
+  if (direct) {
+    findDirect ??= directIndex(data, stations);
+    watching = directView(direct, {
+      ...shared,
+      find: findDirect,
+      newYork,
+      findStations,
+      onWatch: startWatch,
+    });
+  } else {
+    if (
+      !target.invalid &&
+      (!lines.has(target.route) ||
+        (target.meet && !Object.hasOwn(stations, target.meet)))
+    )
+      target = { invalid: true };
+    watching = watchView(target, shared);
+  }
   tick = -1;
 }
-window.onpopstate = () => openWatch(parseWatch(location.href));
+window.onpopstate = (e) => {
+  openWatch(parseWatch(location.href), e.state?.direct);
+  if (e.state?.station) {
+    apply(e.state.line);
+    station(e.state.station, true);
+    history.replaceState(null, "", location.href);
+  }
+};
 let last = performance.now(),
   tick = -1,
   previousView = "";
@@ -1374,7 +1411,8 @@ function frame(ms) {
   renderer.render(scene, cam);
   requestAnimationFrame(frame);
 }
-if (initialWatch) openWatch(initialWatch);
+if (initialWatch || history.state?.direct)
+  openWatch(initialWatch, history.state?.direct);
 requestAnimationFrame(frame);
 
 if (live) {

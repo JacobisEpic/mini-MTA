@@ -1,5 +1,5 @@
-// Exercise Safari-specific markup with Chromium and a 390px iPhone user agent.
-// This intentionally never launches an external app or claims to run ActivityKit.
+// Zero-download recipient flow. Chromium emulates the iPhone Safari user agent
+// and viewport. Real iOS/WebKit testing remains a separate device check.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { feedURL } from "./realtime.js";
@@ -30,52 +30,102 @@ try {
   cdp.on("Page.frameRequestedNavigation", ({ url }) => {
     if (url.startsWith("minimta:")) launches.push(url);
   });
-  await page.clock.setFixedTime(new Date(start * 1000));
+  // Trap both one-shot and continuous position access before app code runs.
+  await page.addInitScript(() => {
+    window.locationRequests = [];
+    for (const method of ["getCurrentPosition", "watchPosition"]) {
+      Object.defineProperty(navigator.geolocation, method, {
+        value: () => {
+          window.locationRequests.push(method);
+          return 0;
+        },
+      });
+    }
+  });
+  let now = start,
+    phase = "initial";
+  await page.clock.setFixedTime(new Date(now * 1000));
   await page.route("https://api-endpoint.mta.info/**", (route) =>
     route.fulfill({
       contentType: "application/x-protobuf",
       headers: { "access-control-allow-origin": "*" },
-      body: fixture({ numbered: route.request().url() === feedURL("") }),
+      body: fixture({
+        now,
+        phase,
+        numbered: route.request().url() === feedURL(""),
+      }),
     }),
   );
-  await page.goto(watchURL(site, trip));
+  const shared = watchURL(site, { ...trip, meet: meetup });
+  await page.goto(shared);
   const panel = page.locator("#watchPanel");
+  const eta = page.locator("#watchETA");
+  const minutes = page.locator("#watchMinutes");
+  const advice = page.locator("#leaveResult");
+  const walking = page.locator("#walkMinutes");
   await page.waitForSelector('#watchPanel[data-status="active"]');
-  const disclosure = panel.locator("#watchHandoff");
-  const summary = disclosure.locator("summary");
-  const open = disclosure.locator("a#watchOpenApp");
-  await summary.waitFor();
-  assert.match(await summary.innerText(), /Follow on Lock Screen/);
-  assert.equal(await open.isVisible(), false);
-  await summary.tap();
-  await open.waitFor();
-  const text = await disclosure.innerText();
-  assert.match(text, /requires.*app.*installed/i);
-  assert.match(text, /Share.*Add to Home Screen/i);
-  async function check(meet = "") {
-    const expected = watchURL(site, { ...trip, meet });
-    assert.equal(page.url(), expected);
-    const link = await open.getAttribute("href");
-    assert.equal(link, "minimta://watch" + new URL(expected).search);
-    assert.deepEqual(launches, []);
-  }
-  await check();
-  await page.selectOption("#watchMeet", meetup);
-  await check(meetup);
-  await open.scrollIntoViewIfNeeded();
+  assert.equal(page.url(), shared);
+  assert.equal(
+    await panel.getAttribute("data-key"),
+    date + "." + encodeURIComponent(chosen),
+  );
+  assert.equal(
+    await page
+      .locator('#watchHandoff,#watchOpenApp,a[href^="minimta:"]')
+      .count(),
+    0,
+  );
+  assert.equal(await page.inputValue("#watchMeet"), meetup);
+  assert(await eta.isVisible());
+  assert.match(await eta.innerText(), /72 St[\s\S]*8\s*min/i);
+  assert.match(await minutes.innerText(), /\b8\b/);
+  assert.match(await page.innerText("#watchStopCount"), /\b3\b/);
   assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
-  await page.screenshot({ path: "/tmp/ios-handoff.png" });
+  await page.screenshot({ path: "/tmp/safari-shared.png" });
+  if (!(await walking.isVisible())) await page.tap("#leavePlanner summary");
+  await walking.selectOption("5");
+  await advice.waitFor();
+  await advice.scrollIntoViewIfNeeded();
+  const initial = await advice.innerText();
+  assert(initial.trim());
+  assert.equal(page.url(), shared);
+  await page.screenshot({ path: "/tmp/safari-leave.png" });
+
+  // Move across midnight and delay only this exact run by two minutes.
+  now += 30;
+  phase = "delayed";
+  await page.clock.setFixedTime(new Date(now * 1000));
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await page.waitForFunction(() =>
+    /\b10\b/.test(document.querySelector("#watchMinutes")?.textContent),
+  );
+  assert.match(await eta.innerText(), /72 St[\s\S]*10\s*min/i);
+  assert.equal(await walking.inputValue(), "5");
+  assert(await advice.isVisible());
+  assert.notEqual(await advice.innerText(), initial);
+  assert.equal(page.url(), shared);
+
+  // Changing the destination never changes the run or exposes walking time.
   await page.selectOption("#watchMeet", "127");
-  await check("127");
-  await page.selectOption("#watchMeet", "");
-  await check();
-  await page.clock.setFixedTime(new Date((start + 240) * 1000));
+  assert.equal(page.url(), watchURL(site, { ...trip, meet: "127" }));
+  assert.match(await eta.innerText(), /Times Sq/);
+  await page.selectOption("#watchMeet", meetup);
+  assert.equal(page.url(), shared);
+  if (!(await walking.isVisible())) await page.tap("#leavePlanner summary");
+  await walking.selectOption("5");
+  await advice.waitFor();
+
+  await page.clock.setFixedTime(new Date((now + 240) * 1000));
   await page.waitForSelector('#watchPanel[data-status="stale"]');
-  assert.equal(await open.isVisible(), false);
+  assert(!(await eta.isVisible()));
+  assert(!(await advice.isVisible()));
+  assert.deepEqual(await page.evaluate(() => window.locationRequests), []);
   assert.deepEqual(launches, []);
   assert.deepEqual(errors, []);
   console.log(
-    "390px Safari UA handoff passed: disclosure, shortcut guidance, exact trip and meetup URLs, no automatic launch, stale state",
+    "390px Safari UA passed shared ETA, stop count, walking advice, delayed updates, meetup change and stale state without location or app launch.",
   );
 } finally {
   await browser.close();
