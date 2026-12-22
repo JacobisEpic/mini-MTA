@@ -1,7 +1,10 @@
+import { linePairs } from "./places.js";
 import { directMap } from "./direct-map.js";
 import { endpointPicker } from "./endpoints.js";
 import "./direct.css";
 
+// Preserve Back within the page without persisting private endpoints.
+let draft;
 export function directView(
   state,
   {
@@ -19,6 +22,8 @@ export function directView(
     onClose,
   },
 ) {
+  if (state.revision && state.revision === draft?.revision)
+    state = { ...state, ends: draft.ends };
   let { from, to, line } = state;
   const overlay = directMap({ map, stations, project, color });
   const panel = document.createElement("div");
@@ -30,8 +35,8 @@ export function directView(
     <div class="directHeading"><strong>Direct trains</strong><button id="directClose" aria-label="Close direct trains">×</button></div>
     <div class="directPair">
       <div class="directFields">
-        <div><b>From</b><label><input id="directOrigin" type="search" aria-label="From" placeholder="Place, address or station" autocomplete="off" enterkeyhint="search"><small></small></label></div>
-        <div><b>To</b><label><input id="directSearch" type="search" aria-label="To" placeholder="Place, address or station" autocomplete="off" enterkeyhint="search"><small></small></label></div>
+        <div><b>From</b><label><input id="directOrigin" type="search" aria-label="From" placeholder="Café, address or station" autocomplete="off" enterkeyhint="search"><small></small></label></div>
+        <div><b>To</b><label><input id="directSearch" type="search" aria-label="To" placeholder="Café, address or station" autocomplete="off" enterkeyhint="search"><small></small></label></div>
       </div>
       <button id="directSwap" aria-label="Reverse trip" title="Reverse trip">⇅</button>
     </div>
@@ -39,7 +44,7 @@ export function directView(
     <div id="directMatches">
       <div id="directLines" role="group" aria-label="Filter by line"></div>
       <div id="directCaption"></div>
-      <div id="directRides"></div>
+      <button id="showDepartures" hidden></button><div id="directRides"></div>
     </div>`;
   document.body.append(panel);
   const get = (id) => panel.querySelector("#direct" + id);
@@ -50,9 +55,29 @@ export function directView(
     preview,
     lastLayout,
     ends = state.ends;
+  let pairs = linePairs(stations, find, ends);
+  let expanded = false;
+  function chooseRoute(route) {
+    if (!pairs.size) return;
+    // Prefer a nearby line with an actual departure on initial selection.
+    // Never switch the user's line during subsequent feed updates.
+    line = pairs.has(route)
+      ? route
+      : [...pairs].find(
+          ([id, pair]) =>
+            latest?.snapshot.count &&
+            find(pair.from, pair.to, latest.snapshot, latest.now, id).rides
+              .length,
+        )?.[0] || pairs.keys().next().value;
+    ({ from, to } = pairs.get(line));
+    picker.showPair([from, to]);
+    expanded = false;
+  }
   function remember() {
+    const revision = crypto.randomUUID();
+    draft = { revision, ends };
     history.replaceState(
-      { direct: { from, to, line, ends } },
+      { direct: { from, to, line, revision } },
       "",
       location.href,
     );
@@ -71,9 +96,12 @@ export function directView(
       [from, to] = pair;
       ends = next;
       line = null;
+      pairs = linePairs(stations, find, ends);
+      chooseRoute(null);
       remember();
     },
   });
+  chooseRoute(line);
   function draw(ride) {
     const end = ride?.meet || ride?.stops.at(-1) || to;
     const signature = [
@@ -101,7 +129,7 @@ export function directView(
     const result = find(from, to, snapshot, now, line);
     const { routes, rides: matches } = result;
     const lines = [...new Set([...routes, ...(line ? [line] : [])])];
-    const filters = ["", ...lines]
+    const filters = (pairs.size ? [...pairs.keys()] : ["", ...lines])
       .map(
         (r) =>
           `<button data-direct-line="${r}" aria-pressed="${(line || "") === r}" aria-label="${r ? name(r) + " line" : "All lines"}">${r ? badge(r) : "All"}</button>`,
@@ -110,7 +138,7 @@ export function directView(
     if (chips.dataset.signature !== filters) {
       chips.innerHTML = filters;
       chips.dataset.signature = filters;
-      chips.hidden = lines.length === 0;
+      chips.hidden = !pairs.size && lines.length === 0;
     }
     preview = matches[0] || (result.route ? result : null);
     const caption = get("Caption");
@@ -123,9 +151,22 @@ export function directView(
           : !routes.length
             ? "No direct service found between these stops."
             : line
-              ? "No live departures on this line. Try All."
+              ? "No live departures on this line."
               : "No live direct trains listed right now.";
-    caption.textContent = message;
+    const toggle = panel.querySelector("#showDepartures");
+    toggle.hidden = !pairs.size || !matches.length;
+    rides.hidden = !!pairs.size && !expanded;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "Hide departures" : "See departures";
+    caption.textContent =
+      pairs.size && matches.length
+        ? preview.stops.length -
+          1 +
+          (preview.stops.length === 2 ? " stop · " : " stops · ") +
+          (preview.depart - now < 60
+            ? "Due"
+            : "Next in " + Math.ceil((preview.depart - now) / 60) + " min")
+        : message;
     if (snapshot.count > 0 && snapshot.count < 7)
       caption.textContent += " · Partial feed";
     const earliest = Math.min(...matches.map((r) => r.arrive ?? Infinity));
@@ -177,7 +218,15 @@ export function directView(
     e.stopPropagation();
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.id === "directClose") return onClose();
+    if (b.id === "directClose") {
+      draft = null;
+      return onClose();
+    }
+    if (b.id === "showDepartures") {
+      expanded = !expanded;
+      paint();
+      return;
+    }
     if (b.dataset.key) {
       // Revalidate the exact row at tap time, including its downstream stop.
       const { snapshot } = latest;
@@ -191,6 +240,7 @@ export function directView(
     }
     if (b.dataset.directLine !== undefined) {
       line = b.dataset.directLine || null;
+      chooseRoute(line);
       remember();
     }
   };

@@ -60,8 +60,12 @@ export function watchMap({ map, stations, project, color, name }) {
       if (car.firstChild.textContent !== letter)
         car.firstChild.textContent = letter;
     }
-    const next = run ? run.upcoming.slice(0, dots.length) : [];
-    track = run ? remainingTrack(run, train, next) : [];
+    const upcoming = run?.upcoming || [];
+    const index = upcoming.findIndex((s) => s.id === meet);
+    const segment = upcoming.slice(0, index < 0 ? dots.length : index + 1);
+    const next = segment.slice(0, dots.length);
+    if (segment.length > dots.length) next[dots.length - 1] = segment.at(-1);
+    track = run ? remainingTrack(run, train, segment) : [];
     points = [];
     dots.forEach(({ dot, label }, idx) => {
       const id = next[idx]?.id;

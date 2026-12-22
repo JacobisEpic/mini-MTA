@@ -1,4 +1,11 @@
-import { addresses, bestPair, localPlaces, nearby } from "./places.js";
+import { businesses } from "./venues.js";
+import {
+  buildingAddress,
+  addresses,
+  bestPair,
+  localPlaces,
+  nearby,
+} from "./places.js";
 import { timesSquare } from "./navigation.js";
 
 export function endpointPicker({
@@ -64,7 +71,13 @@ export function endpointPicker({
     else document.activeElement?.blur();
   }
   function display() {
-    pair = bestPair(stations, find, ends);
+    showPair(bestPair(stations, find, ends));
+    choices.hidden = true;
+    panel.classList.remove("choosing");
+    panel.querySelector("#directMatches").hidden = !ends.every(Boolean);
+  }
+  function showPair(next) {
+    pair = next;
     inputs.forEach((input, i) => {
       const end = ends[i];
       hints[i].hidden = false;
@@ -74,9 +87,6 @@ export function endpointPicker({
         ? stations[opt.id][0] + " · " + distance(opt.meters)
         : "";
     });
-    choices.hidden = true;
-    panel.classList.remove("choosing");
-    panel.querySelector("#directMatches").hidden = !ends.every(Boolean);
   }
   function pickPlace(place) {
     const end = nearby(stations, place);
@@ -91,6 +101,7 @@ export function endpointPicker({
     cancel();
     const controller = (request = new AbortController());
     choices.replaceChildren();
+    inputs[active].value = q;
     heading("Searching NYC addresses…");
     try {
       const rows = await addresses(q, controller.signal);
@@ -109,11 +120,71 @@ export function endpointPicker({
         );
     }
   }
+  function locate() {
+    cancel();
+    const controller = (request = new AbortController());
+    choices.replaceChildren();
+    heading("Finding nearby subway stations…");
+    const fail = () => {
+      if (!controller.signal.aborted)
+        choices.replaceChildren(
+          "Location unavailable. Enter a place or address instead.",
+        );
+    };
+    if (!navigator.geolocation) return fail();
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (controller.signal.aborted) return;
+        choices.replaceChildren();
+        pickPlace(["My location", coords.longitude, coords.latitude]);
+      },
+      fail,
+      { timeout: 10000, maximumAge: 60000 },
+    );
+  }
+  function venueResults(q, other) {
+    const group = document.createElement("div");
+    choices.append(group);
+    group.textContent = "Looking for businesses…";
+    const reference = stations[other] || ["Midtown", 0, 0];
+    const timer = setTimeout(async () => {
+      try {
+        const matches = await businesses(q, reference);
+        if (!group.isConnected) return;
+        group.replaceChildren();
+        if (!matches.length) {
+          if (choices.childElementCount === 1)
+            group.textContent =
+              "No match. Try the street address or a nearby subway stop.";
+          return;
+        }
+        const h = document.createElement("h3");
+        h.textContent = "Food & drink · NYC Open Data";
+        group.append(h);
+        for (const place of matches) {
+          const row = button(place[0], place[3], () => pickPlace(place));
+          row.className = "venueChoice";
+          group.append(row);
+        }
+      } catch {
+        group.textContent =
+          "Business search unavailable. Try a station or address.";
+      }
+    }, 150);
+    request = { abort: () => clearTimeout(timer) };
+  }
   function suggest() {
     cancel();
     const q = inputs[active].value.trim();
     choices.replaceChildren();
     choices.scrollTop = 0;
+    if (!q || /^(my location|current location|here)$/i.test(q)) {
+      button(
+        "Use my location",
+        "Find nearby stations on this device",
+        locate,
+      ).className = "locate";
+    }
     const selected = ends[active];
     if (selected?.place && (!q || q === selected.label)) {
       heading("Nearby stations · Straight-line distance");
@@ -144,10 +215,13 @@ export function endpointPicker({
       q.length >= 3 &&
       /\d/.test(q) &&
       !/^\d+ (st|av|street|ave|avenue)$/i.test(q)
-    )
-      button("Search NYC addresses", "Send this search to NYC Planning", () =>
-        lookup(q),
-      ).className = "addressLookup";
+    ) {
+      const street = buildingAddress(q);
+      if (street)
+        button("Look up address", "Send to NYC Planning · " + street, () =>
+          lookup(street),
+        ).className = "addressLookup";
+    }
     if (places.length) {
       heading(q ? "Places" : "Popular places");
       for (const place of places.slice(0, q ? 5 : 3))
@@ -155,6 +229,13 @@ export function endpointPicker({
           pickPlace(place),
         ).className = "placeChoice";
     }
+    if (
+      q.length >= 2 &&
+      /[a-z]/i.test(q) &&
+      !results.some((r) => r.title.toLowerCase() === q.toLowerCase()) &&
+      !/^\d+ (st|av|street|ave|avenue)$/i.test(q)
+    )
+      venueResults(q, other);
     for (const [label, rows] of [
       ["Typical direct service", direct],
       ["Stations", results.filter((r) => !connections.has(stations[r.id]))],
@@ -199,13 +280,16 @@ export function endpointPicker({
         cancel();
         active = null;
         input.blur();
+        const saved = pair;
         display();
+        showPair(saved);
         if (!ends.every(Boolean)) inputs[ends[0] ? 1 : 0].focus();
       }
       if (e.key === "Enter" && !e.isComposing) {
         const choice =
-          choices.querySelector(".placeChoice,[data-destination]") ||
-          choices.querySelector("button:not(.addressLookup)");
+          choices.querySelector(
+            ".placeChoice,.venueChoice,[data-destination]",
+          ) || choices.querySelector("button:not(.addressLookup,.locate)");
         choice?.click();
       }
     };
@@ -217,6 +301,7 @@ export function endpointPicker({
   display();
   if (!ends.every(Boolean)) inputs[ends[0] ? 1 : 0].focus();
   return {
+    showPair,
     cancel() {
       cancel();
       viewport?.removeEventListener("resize", fit);

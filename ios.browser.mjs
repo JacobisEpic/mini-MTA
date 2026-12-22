@@ -82,6 +82,8 @@ try {
   assert.match(await page.innerText("#watchStopCount"), /\b3\b/);
   assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.screenshot({ path: "/tmp/safari-shared.png" });
+  if (!(await page.locator("#leavePlanner summary").isVisible()))
+    await page.tap("#watchMore > summary");
   if (!(await walking.isVisible())) await page.tap("#leavePlanner summary");
   await walking.selectOption("5");
   await advice.waitFor();
@@ -113,6 +115,8 @@ try {
   assert.match(await eta.innerText(), /Times Sq/);
   await page.selectOption("#watchMeet", meetup);
   assert.equal(page.url(), shared);
+  if (!(await page.locator("#leavePlanner summary").isVisible()))
+    await page.tap("#watchMore > summary");
   if (!(await walking.isVisible())) await page.tap("#leavePlanner summary");
   await walking.selectOption("5");
   await advice.waitFor();

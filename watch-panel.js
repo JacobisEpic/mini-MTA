@@ -51,11 +51,14 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
         <b id="watchMinutes"></b>
       </div>
       <div class="watchActions">
-        <select id="watchMeet" aria-label="Meetup station"></select>
+        <label id="meetControl"><span>Add meetup</span><select id="watchMeet" aria-label="Meetup station"></select></label>
         <button id="watchShare">Share link</button>
       </div>
       <div id="watchMessage" role="status" hidden></div>
       <input id="watchLink" readonly aria-label="Train link" hidden>
+      <details id="watchMore">
+      <summary>Trip details</summary>
+      <ol id="watchStops" aria-label="Upcoming stops"></ol>
       <details id="leavePlanner" hidden>
         <summary>When should I leave?</summary>
         <label>Walk to the platform
@@ -66,9 +69,9 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
         </label>
         <div id="leaveResult" role="status" hidden></div>
       </details>
-      <ol id="watchStops" aria-label="Upcoming stops"></ol>
-    </div>
-    <div id="watchFeedback"></div>`;
+      <div id="watchFeedback"></div>
+      </details>
+    </div>`;
   const get = (selector) => panel.querySelector(selector);
   const picker = get("#watchMeet");
   const field = get("#watchLink");
@@ -206,11 +209,21 @@ export function watchPanel({ stations, badge, onMeet, onShare, onClose }) {
     }
     const meetup = get("#watchETA");
     meetup.hidden = !meet;
+    set("#meetControl span", meet ? "Change stop" : "Add meetup");
     const arrived = position?.atStop === meet;
     const wait = eta(selected?.time, now);
     const timed = !!meet && !arrived && wait !== "No ETA";
     planner.hidden = !timed;
-    if (!meet) return;
+    if (!meet) {
+      const next = stops[0];
+      if (next) {
+        meetup.hidden = false;
+        set("#meetName", stationName(next.id));
+        set("#watchStopCount", "Next stop");
+        set("#watchMinutes", eta(next.time, now));
+      }
+      return;
+    }
     set("#meetName", stationName(meet));
     set("#watchMinutes", arrived ? "Here" : wait);
     const count = stops.indexOf(selected) + 1;

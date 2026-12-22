@@ -189,3 +189,34 @@
 #leavePlanner + #watchStops {
   margin-top: 6px;
 }
+#meetControl {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  background: #edf4ff;
+  color: #1453ab;
+  font-weight: 800;
+  border-radius: 11px;
+}
+#meetControl:focus-within {
+  outline: 2px solid #1769ed;
+}
+#watchMeet {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+#watchShare {
+  flex: 1;
+}
+#watchMore > summary {
+  cursor: pointer;
+  color: #425774;
+  font-size: 13px;
+  padding: 14px 0 2px;
+}
+#watchMore[open] > summary {
+  padding-bottom: 8px;
+}

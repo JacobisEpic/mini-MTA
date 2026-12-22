@@ -29,7 +29,7 @@ export function watchView(
         );
     },
   });
-  mountFeedback(panel.feedbackSlot);
+  if (!history.state?.fromMap) mountFeedback(panel.feedbackSlot);
 
   let latest;
   function refresh() {

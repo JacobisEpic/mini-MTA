@@ -231,3 +231,39 @@
     flex-shrink: 0;
   }
 }
+#showDepartures {
+  flex: none;
+  width: 100%;
+  color: #1059cc;
+  background: #edf4ff;
+  margin-top: 6px;
+  font-weight: 800;
+  height: 42px;
+}
+#directChoices .locate,
+#directChoices .venueChoice {
+  justify-content: flex-start;
+  padding: 9px 5px;
+}
+#directChoices .locate {
+  color: #125ce6;
+  font-weight: 800;
+}
+.locate::before {
+  content: "";
+  background: #1769ed;
+  box-shadow: 0 0 0 5px #dfedff;
+  width: 12px;
+  height: 12px;
+  margin: 0 9px;
+  border-radius: 50%;
+}
+.venueChoice::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 10px;
+  border: 2px solid #5a748f;
+  border-radius: 50%;
+}

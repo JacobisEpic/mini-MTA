@@ -116,3 +116,44 @@ export function bestPair(stations, find, ends) {
   }
   return best || [origins[0]?.id, targets[0]?.id];
 }
+
+// Each line can use a different pair of nearby stations.
+export function linePairs(stations, find, ends) {
+  const pairs = new Map();
+  if (!ends?.every(Boolean) || !ends.some((end) => end.place)) return pairs;
+  for (const a of ends[0].options) {
+    const connections = find.destinations(a.id);
+    for (const b of ends[1].options) {
+      if (
+        stations[a.id] === stations[b.id] ||
+        (timesSquare.includes(a.id) && timesSquare.includes(b.id))
+      )
+        continue;
+      const dest = timesSquare.includes(b.id) ? timesSquare[0] : b.id;
+      const distance = a.meters + b.meters;
+      for (const route of connections.get(stations[dest]) || []) {
+        if (!pairs.has(route) || pairs.get(route).distance > distance)
+          pairs.set(route, { from: a.id, to: b.id, distance });
+      }
+    }
+  }
+  return new Map([...pairs].sort((a, b) => a[1].distance - b[1].distance));
+}
+
+// NYC GeoSearch works at building level. Preview the exact string sent.
+export function buildingAddress(input) {
+  return input
+    .replace(
+      /(?:^|[,\s]+)(?:apt|apartment|unit|suite|ste|room|rm|floor|fl)(?=\b|\d)\.?\s*#?\s*[a-z0-9-]+\b/gi,
+      " ",
+    )
+    .replace(/#\s*[a-z0-9-]+\b/gi, " ")
+    .replace(
+      /(?:^|[,\s]+)\d+(?:st|nd|rd|th)?\s+(?:floor|fl)\.?(?=\s|,|$)/gi,
+      " ",
+    )
+    .replace(/(?:,\s*|\s+)\d{1,3}[a-z](?=\s*,|$)/gi, " ")
+    .replace(/\s*,(?:\s*,)*\s*/g, ", ")
+    .replace(/\s+/g, " ")
+    .replace(/^[,\s]+|[,\s]+$/g, "");
+}

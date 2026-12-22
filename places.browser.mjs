@@ -29,12 +29,24 @@ try {
   await p.tap("#directSwap");
   assert.equal(await p.inputValue("#directOrigin"), "Lincoln Center");
   await p.tap("#directSearch");
-  await p.fill("#directSearch", "350 5th Ave Manhattan");
+  const sent = [];
+  p.on("request", (r) => {
+    if (r.url().includes("geosearch.planninglabs.nyc"))
+      sent.push(new URL(r.url()).searchParams.get("text"));
+  });
+  await p.fill("#directSearch", "350 5th Ave Apt 9Z Manhattan");
+  assert.deepEqual(sent, []);
+  assert.doesNotMatch(await p.innerText(".addressLookup"), /9Z/);
   await p.tap(".addressLookup");
   await p.waitForSelector("#directChoices button");
   console.log(await p.innerText("#directChoices"));
   await p.tap("#directChoices button");
   assert.match(await p.inputValue("#directSearch"), /350/);
+  assert.deepEqual(sent, ["350 5th Ave Manhattan"]);
+  assert.doesNotMatch(
+    await p.evaluate(() => JSON.stringify(history.state)),
+    /350 5|9Z/i,
+  );
   await p.tap("#directOrigin");
   await p.screenshot({ path: "/tmp/places-edit.png" });
   await p.tap("#directChoices button");
